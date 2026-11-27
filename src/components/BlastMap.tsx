@@ -31,6 +31,7 @@ interface BlastMapProps {
   effects: BlastEffects;
   snapshot: TimeSnapshot;
   layers: LayerVisibility;
+  isPlaying: boolean;
   compareEffects: BlastEffects | null;
   compareLabel: string | null;
   observerPoint: LngLat | null;
@@ -196,6 +197,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
   effects,
   snapshot,
   layers,
+  isPlaying,
   compareEffects,
   compareLabel,
   observerPoint,
@@ -428,19 +430,75 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         },
       });
 
-      // 3D City Buildings (OpenFreeMap free OpenMapTiles planet source)
+      // 3D City Buildings — 2-tier Smart LOD (OpenFreeMap free OpenMapTiles planet source)
       map.addSource('openfreemap-buildings', {
         type: 'vector',
         url: 'https://tiles.openfreemap.org/planet',
         attribution: '© OpenFreeMap, © OpenStreetMap',
       });
+
+      // LOD 1: Tall buildings & landmarks (>= 35m) visible from zoom 12.6 for skyline scale
       map.addLayer({
-        id: 'layer-3d-buildings',
+        id: 'layer-3d-buildings-tall',
         type: 'fill-extrusion',
         source: 'openfreemap-buildings',
         'source-layer': 'building',
-        minzoom: 12.5,
-        filter: ['!=', ['get', 'hide_3d'], true],
+        minzoom: 12.6,
+        filter: [
+          'all',
+          ['!=', ['get', 'hide_3d'], true],
+          ['>=', ['coalesce', ['get', 'render_height'], 0], 35],
+        ],
+        layout: {
+          visibility: layers.buildings3d ? 'visible' : 'none',
+        },
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'render_height'], 35],
+            35,
+            '#2c405f',
+            90,
+            '#405c85',
+            220,
+            '#698ec0',
+          ],
+          'fill-extrusion-height': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12.6,
+            0,
+            13.4,
+            ['coalesce', ['get', 'render_height'], 35],
+          ],
+          'fill-extrusion-base': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12.6,
+            0,
+            13.4,
+            ['coalesce', ['get', 'render_min_height'], 0],
+          ],
+          'fill-extrusion-opacity': 1.0,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      });
+
+      // LOD 2: Low- and mid-rise urban fabric (< 35m) revealed cleanly at street zoom >= 14.1
+      map.addLayer({
+        id: 'layer-3d-buildings-detail',
+        type: 'fill-extrusion',
+        source: 'openfreemap-buildings',
+        'source-layer': 'building',
+        minzoom: 14.1,
+        filter: [
+          'all',
+          ['!=', ['get', 'hide_3d'], true],
+          ['<', ['coalesce', ['get', 'render_height'], 10], 35],
+        ],
         layout: {
           visibility: layers.buildings3d ? 'visible' : 'none',
         },
@@ -450,33 +508,31 @@ export const BlastMap: React.FC<BlastMapProps> = ({
             ['linear'],
             ['coalesce', ['get', 'render_height'], 10],
             0,
-            '#1b263b',
-            30,
-            '#273854',
-            90,
-            '#3c567d',
-            220,
-            '#6488b8',
+            '#192438',
+            15,
+            '#22324c',
+            35,
+            '#2c405f',
           ],
           'fill-extrusion-height': [
             'interpolate',
             ['linear'],
             ['zoom'],
-            12.5,
+            14.1,
             0,
-            13.6,
+            14.8,
             ['coalesce', ['get', 'render_height'], 10],
           ],
           'fill-extrusion-base': [
             'interpolate',
             ['linear'],
             ['zoom'],
-            12.5,
+            14.1,
             0,
-            13.6,
+            14.8,
             ['coalesce', ['get', 'render_min_height'], 0],
           ],
-          'fill-extrusion-opacity': 0.86,
+          'fill-extrusion-opacity': 1.0,
           'fill-extrusion-vertical-gradient': true,
         },
       });
@@ -505,6 +561,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         snapshot,
         layers,
         compareEffects,
+        isPlaying,
       });
       threeLayerRef.current = threeLayer;
       map.addLayer(threeLayer);
@@ -600,12 +657,12 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         layers.terrain3d ? 'visible' : 'none'
       );
     }
-    if (map.getLayer('layer-3d-buildings')) {
-      map.setLayoutProperty(
-        'layer-3d-buildings',
-        'visibility',
-        layers.buildings3d ? 'visible' : 'none'
-      );
+    const bldgVis = layers.buildings3d ? 'visible' : 'none';
+    if (map.getLayer('layer-3d-buildings-tall')) {
+      map.setLayoutProperty('layer-3d-buildings-tall', 'visibility', bldgVis);
+    }
+    if (map.getLayer('layer-3d-buildings-detail')) {
+      map.setLayoutProperty('layer-3d-buildings-detail', 'visibility', bldgVis);
     }
   }, [layers.terrain3d, layers.buildings3d, mapLoaded]);
 
@@ -663,8 +720,9 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       snapshot,
       layers,
       compareEffects,
+      isPlaying,
     });
-  }, [params, effects, snapshot, layers, compareEffects, observerPoint, observerDistanceKm, mapLoaded]);
+  }, [params, effects, snapshot, layers, isPlaying, compareEffects, observerPoint, observerDistanceKm, mapLoaded]);
 
   // Fly camera when preset or location changes explicitly
   useEffect(() => {
@@ -770,7 +828,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       )}
 
       {/* Top-center floating interaction & camera toolbar */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#0b101b]/85 border border-slate-700/50 backdrop-blur-md shadow-2xl">
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#0b101b]/90 border border-slate-700/50 backdrop-blur-sm shadow-2xl">
         <button
           onClick={() => onChangeInteractionMode('inspect')}
           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${

@@ -344,7 +344,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   const everestRatio = effects.cloud.topKm / 8.849;
 
   return (
-    <aside className="w-[330px] xl:w-[360px] h-full flex flex-col bg-[#0b0f19]/92 border-l border-slate-800/80 backdrop-blur-xl overflow-hidden shrink-0 z-20">
+    <aside className="w-[330px] xl:w-[360px] h-full flex flex-col bg-[#0b0f19] border-l border-slate-800/80 overflow-hidden shrink-0 z-20">
       {/* Tabs Header */}
       <div className="grid grid-cols-3 gap-1 p-2 border-b border-slate-800/80 bg-slate-950/50">
         {(

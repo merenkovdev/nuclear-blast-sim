@@ -88,7 +88,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   );
 
   return (
-    <aside className="w-[310px] xl:w-[330px] h-full flex flex-col bg-[#0b0f19]/92 border-r border-slate-800/80 backdrop-blur-xl overflow-hidden shrink-0 z-20">
+    <aside className="w-[310px] xl:w-[330px] h-full flex flex-col bg-[#0b0f19] border-r border-slate-800/80 overflow-hidden shrink-0 z-20">
       <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-5">
         {/* Section 1: Historical Device Presets */}
         <section>

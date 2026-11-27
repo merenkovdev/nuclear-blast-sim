@@ -13,6 +13,7 @@ export interface ExplosionThreeState {
   snapshot: TimeSnapshot;
   layers: LayerVisibility;
   compareEffects: BlastEffects | null;
+  isPlaying: boolean;
 }
 
 // ============================================================================
@@ -188,7 +189,19 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
   private scene: THREE.Scene;
   private renderer: THREE.WebGLRenderer | null = null;
   private state: ExplosionThreeState;
-  private startTime = performance.now();
+  private animTimeSec = 0;
+  private lastFrameMs: number | null = null;
+
+  // Reusable math objects to avoid per-frame GC allocations
+  private readonly rotXMatrix = new THREE.Matrix4().makeRotationAxis(
+    new THREE.Vector3(1, 0, 0),
+    Math.PI / 2
+  );
+  private readonly mapMatrix = new THREE.Matrix4();
+  private readonly localMatrix = new THREE.Matrix4();
+  private readonly invMvpMatrix = new THREE.Matrix4();
+  private readonly scaleVec = new THREE.Vector3();
+  private readonly eyeVec = new THREE.Vector4();
 
   // Primary 3D groups
   private rootGroup: THREE.Group;
@@ -613,9 +626,18 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
   render(_gl: WebGLRenderingContext | WebGL2RenderingContext, args: CustomRenderMethodInput) {
     if (!this.renderer || !this.map) return;
 
-    const elapsed = (performance.now() - this.startTime) * 0.001;
-    this.fireballMat.uniforms.uTime.value = elapsed;
-    this.cloudMat.uniforms.uTime.value = elapsed;
+    const now = performance.now();
+    if (this.state.isPlaying) {
+      if (this.lastFrameMs !== null) {
+        this.animTimeSec += Math.min(0.1, (now - this.lastFrameMs) * 0.001);
+      }
+      this.lastFrameMs = now;
+    } else {
+      this.lastFrameMs = null;
+    }
+
+    this.fireballMat.uniforms.uTime.value = this.animTimeSec;
+    this.cloudMat.uniforms.uTime.value = this.animTimeSec;
 
     const { epicenter } = this.state;
     const groundAltM =
@@ -626,40 +648,36 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
     );
     const meterScale = merc.meterInMercatorCoordinateUnits();
 
-    const rotX = new THREE.Matrix4().makeRotationAxis(
-      new THREE.Vector3(1, 0, 0),
-      Math.PI / 2
-    );
-
     const rawMatrix =
       args.defaultProjectionData?.mainMatrix ?? args.modelViewProjectionMatrix;
 
-    const m = new THREE.Matrix4().fromArray(rawMatrix as unknown as number[]);
-    const l = new THREE.Matrix4()
+    this.mapMatrix.fromArray(rawMatrix as unknown as number[]);
+    this.scaleVec.set(meterScale, -meterScale, meterScale);
+    this.localMatrix
       .makeTranslation(merc.x, merc.y, merc.z)
-      .scale(new THREE.Vector3(meterScale, -meterScale, meterScale))
-      .multiply(rotX);
+      .scale(this.scaleVec)
+      .multiply(this.rotXMatrix);
 
-    const mvp = m.multiply(l);
+    const mvp = this.mapMatrix.multiply(this.localMatrix);
 
     // Recover exact camera eye position in local epicenter-relative meters via inv(MVP) * (0,0,1,0)
-    const invMvp = mvp.clone().invert();
-    const eyeH = new THREE.Vector4(0, 0, 1, 0).applyMatrix4(invMvp);
-    if (Math.abs(eyeH.w) > 1e-9) {
-      const lx = eyeH.x / eyeH.w;
-      const ly = eyeH.y / eyeH.w;
-      const lz = eyeH.z / eyeH.w;
+    this.invMvpMatrix.copy(mvp).invert();
+    this.eyeVec.set(0, 0, 1, 0).applyMatrix4(this.invMvpMatrix);
+    if (Math.abs(this.eyeVec.w) > 1e-9) {
+      const lx = this.eyeVec.x / this.eyeVec.w;
+      const ly = this.eyeVec.y / this.eyeVec.w;
+      const lz = this.eyeVec.z / this.eyeVec.w;
       this.fireballMat.uniforms.uCameraLocalPos.value.set(lx, ly, lz);
       this.shockDomeMat.uniforms.uCameraLocalPos.value.set(lx, ly, lz);
       this.cloudMat.uniforms.uCameraLocalPos.value.set(lx, ly, lz);
     }
 
-    this.camera.projectionMatrix = mvp;
+    this.camera.projectionMatrix.copy(mvp);
     this.renderer.resetState();
     this.renderer.render(this.scene, this.camera);
 
-    // Keep subtle shader turbulence alive when fireball or cloud is visible
-    if (this.fireballMesh.visible || this.cloudGroup.visible) {
+    // Only keep continuous 60 FPS repaints while simulation playback is active
+    if (this.state.isPlaying && (this.fireballMesh.visible || this.cloudGroup.visible)) {
       this.map.triggerRepaint();
     }
   }

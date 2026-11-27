@@ -48,7 +48,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   onChangeSpeed,
 }) => {
   return (
-    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(94%,740px)] rounded-2xl bg-[#0a0f1a]/90 border border-slate-700/60 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.65)] px-4 py-2.5">
+    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(94%,740px)] rounded-2xl bg-[#0a0f1a]/92 border border-slate-700/60 backdrop-blur-sm shadow-[0_12px_40px_rgba(0,0,0,0.65)] px-4 py-2.5">
       {/* Top Row: Controls, Live Time, Phase Badge & Live Telemetry */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">

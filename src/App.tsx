@@ -382,6 +382,7 @@ export const App: React.FC = () => {
             effects={effects}
             snapshot={snapshot}
             layers={layers}
+            isPlaying={isPlaying}
             compareEffects={compareEffects}
             compareLabel={comparePreset?.shortName ?? null}
             observerPoint={observerPoint}
