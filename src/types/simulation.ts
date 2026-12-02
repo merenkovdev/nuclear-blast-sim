@@ -112,14 +112,24 @@ export interface BlastEffects {
 
 export interface TimeSnapshot {
   timeSec: number;
-  phaseId: 'flash' | 'fireball' | 'shockwave' | 'cloud-rise' | 'stabilized' | 'fallout';
+  phaseId:
+    | 'pre-detonation'
+    | 'flash'
+    | 'fireball'
+    | 'shockwave'
+    | 'cloud-rise'
+    | 'stabilized'
+    | 'fallout';
   phaseTitle: string;
   phaseDescription: string;
+  surfaceContactFactor: number; // 0 = clean airburst, 1 = surface burst
   flashIntensity: number; // 0..1
   fireballRadiusKm: number;
   fireballCenterAltKm: number;
   fireballGlow: number; // 0..1
+  shockCenterAltKm: number;
   shockwaveRadiusKm: number;
+  groundMachRingRadiusKm: number;
   shockwaveVisible: boolean;
   shockwaveOpacity: number;
   cloudProgress: number; // 0..1
@@ -127,7 +137,12 @@ export interface TimeSnapshot {
   cloudBaseKm: number;
   cloudCapRadiusKm: number;
   cloudStemRadiusKm: number;
+  stemConnectProgress: number; // 0 = detached in air, 1 = full column to ground
   cloudUnderglow: number; // 0..1
+  baseSurgeRadiusKm: number;
+  baseSurgeOpacity: number;
+  craterRadiusKm: number;
+  craterOpacity: number;
   falloutProgress: number; // 0..1
 }
 

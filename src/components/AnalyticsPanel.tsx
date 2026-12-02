@@ -239,6 +239,45 @@ const AtmosphereCrossSection: React.FC<{
           </text>
         </g>
 
+        {/* Detonation altitude (HOB) indicator */}
+        {(() => {
+          const hobKm = effects.effectiveHobM / 1000;
+          const hobY = altToY(hobKm);
+          const isAir = hobKm > 0;
+          return (
+            <g>
+              {isAir && (
+                <line
+                  x1={primaryCx}
+                  y1={groundY}
+                  x2={primaryCx}
+                  y2={hobY}
+                  stroke="rgba(254, 240, 138, 0.7)"
+                  strokeWidth="1"
+                  strokeDasharray="2 2"
+                />
+              )}
+              <circle
+                cx={primaryCx}
+                cy={hobY}
+                r="3"
+                fill={isAir ? '#fef08a' : '#c084fc'}
+                stroke="#070b14"
+                strokeWidth="1"
+              />
+              <text
+                x={primaryCx + 6}
+                y={Math.min(groundY - 4, hobY + 3)}
+                fill={isAir ? '#fef08a' : '#d8b4fe'}
+                fontSize="7.5"
+                fontFamily="JetBrains Mono"
+              >
+                {isAir ? `Подрыв ${hobKm.toFixed(1)} км` : 'Наземный 0 м'}
+              </text>
+            </g>
+          );
+        })()}
+
         {/* Final stabilized cloud dashed outline */}
         {renderCloudSilhouette(
           primaryCx,
@@ -469,14 +508,18 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                     <span className="text-slate-400">На отметке T+{formatTimeSec(snapshot.timeSec)}:</span>
                     <span
                       className={`font-semibold ${
-                        inspection.shockPassedAtTime
-                          ? 'text-red-400'
-                          : 'text-emerald-400'
+                        snapshot.timeSec <= 0
+                          ? 'text-slate-400'
+                          : inspection.shockPassedAtTime
+                            ? 'text-red-400'
+                            : 'text-emerald-400'
                       }`}
                     >
-                      {inspection.shockPassedAtTime
-                        ? 'Волна уже прошла'
-                        : 'Волна ещё в пути'}
+                      {snapshot.timeSec <= 0
+                        ? 'До детонации'
+                        : inspection.shockPassedAtTime
+                          ? 'Волна уже прошла'
+                          : 'Волна ещё в пути'}
                     </span>
                   </div>
 

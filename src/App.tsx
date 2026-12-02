@@ -43,7 +43,7 @@ const DEFAULT_LAYERS: LayerVisibility = {
   cloud3d: true,
   altitudeScale: true,
   shockwave3d: true,
-  terrain3d: true,
+  terrain3d: false,
   buildings3d: true,
 };
 
@@ -69,8 +69,8 @@ export const App: React.FC = () => {
   const [basemap, setBasemap] = useState<BasemapStyle>('dark');
   const [cameraPresetTrigger, setCameraPresetTrigger] = useState(0);
 
-  // Start at T+165s so user immediately sees both the towering 3D cloud & shockwave
-  const [timeSec, setTimeSec] = useState<number>(165);
+  // Start cleanly at T+0.00 s (pre-detonation) so pressing Play always begins from 0
+  const [timeSec, setTimeSec] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>('auto');
 
@@ -139,9 +139,13 @@ export const App: React.FC = () => {
       setTimeSec((prev) => {
         let next: number;
         if (speed === 'auto') {
-          // Smooth logarithmic progression (~20 seconds from 0.05 s to 24 h)
-          const logNext = Math.log10(Math.max(0.05, prev)) + dt * 0.31;
-          next = Math.pow(10, logNext);
+          // Smooth logarithmic progression from 0 -> 0.015 s -> 24 h (~22 seconds total)
+          if (prev <= 0) {
+            next = 0.015;
+          } else {
+            const logNext = Math.log10(Math.max(0.015, prev)) + dt * 0.31;
+            next = Math.pow(10, logNext);
+          }
         } else {
           next = prev + dt * speed;
         }
@@ -172,11 +176,11 @@ export const App: React.FC = () => {
       if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => {
-          if (!p && timeSec >= 86000) setTimeSec(0.05);
+          if (!p && timeSec >= 86000) setTimeSec(0);
           return !p;
         });
       } else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
-        setTimeSec(0.05);
+        setTimeSec(0);
         setIsPlaying(true);
       }
     };
@@ -202,8 +206,8 @@ export const App: React.FC = () => {
       // Place observer at a meaningful showcase distance for the selected yield
       const obsDist = Math.max(1.2, nextEffects.moderateBlastRadiusKm * 1.45);
       setObserverPoint(createDefaultObserver(nextParams.epicenter, obsDist));
-      // Pick a vivid showcase timestamp where cloud + shockwave are clearly visible
-      setTimeSec(Math.max(18, Math.min(220, nextEffects.cloud.stabilizationTimeSec * 0.28)));
+      // Reset cleanly to T+0.00 s ready to detonate from start
+      setTimeSec(0);
       setIsPlaying(false);
       return nextParams;
     });
@@ -267,14 +271,14 @@ export const App: React.FC = () => {
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => {
       if (!prev && timeSec >= 80000) {
-        setTimeSec(0.05);
+        setTimeSec(0);
       }
       return !prev;
     });
   }, [timeSec]);
 
   const handleResetTime = useCallback(() => {
-    setTimeSec(0.05);
+    setTimeSec(0);
     setIsPlaying(true);
   }, []);
 
@@ -396,6 +400,9 @@ export const App: React.FC = () => {
               setParams((prev) => ({ ...prev, epicenter: coords }))
             }
             onObserverChange={(coords) => setObserverPoint(coords)}
+            onEnableBuildings3d={() =>
+              setLayers((prev) => (prev.buildings3d ? prev : { ...prev, buildings3d: true }))
+            }
           />
 
           <TimelineBar

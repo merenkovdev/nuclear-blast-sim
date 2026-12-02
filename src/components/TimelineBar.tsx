@@ -16,22 +16,28 @@ interface TimelineBarProps {
   onChangeSpeed: (speed: PlaybackSpeed) => void;
 }
 
-// Logarithmic timeline: 0.05 s .. 86 400 s (24 h)
-const MIN_T_LOG = Math.log10(0.05);
+// Slider 0 = exact T+0.00 s (pre-detonation); 1..1000 = logarithmic 0.01 s .. 86 400 s (24 h)
+const MIN_T_LOG = Math.log10(0.01);
 const MAX_T_LOG = Math.log10(86400);
 
 function timeToSlider(sec: number): number {
-  const clamped = Math.min(86400, Math.max(0.05, sec));
-  return Math.round(((Math.log10(clamped) - MIN_T_LOG) / (MAX_T_LOG - MIN_T_LOG)) * 1000);
+  if (sec <= 0) return 0;
+  const clamped = Math.min(86400, Math.max(0.01, sec));
+  return Math.max(
+    1,
+    Math.round(1 + ((Math.log10(clamped) - MIN_T_LOG) / (MAX_T_LOG - MIN_T_LOG)) * 999)
+  );
 }
 
 function sliderToTime(val: number): number {
-  return Math.pow(10, MIN_T_LOG + (val / 1000) * (MAX_T_LOG - MIN_T_LOG));
+  if (val <= 0) return 0;
+  return Math.pow(10, MIN_T_LOG + ((val - 1) / 999) * (MAX_T_LOG - MIN_T_LOG));
 }
 
 const PHASE_JUMPS: Array<{ label: string; sec: number }> = [
+  { label: '0 с (Старт)', sec: 0 },
   { label: 'Вспышка', sec: 0.15 },
-  { label: 'Шар (8 с)', sec: 8 },
+  { label: 'Шар (6 с)', sec: 6 },
   { label: 'Волна (1 мин)', sec: 60 },
   { label: 'Пик облака (10 мин)', sec: 600 },
   { label: 'Осадки (3 ч)', sec: 10800 },
@@ -140,7 +146,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
       <div className="flex items-center justify-between gap-1 mt-1.5">
         <div className="flex flex-wrap items-center gap-1">
           {PHASE_JUMPS.map((jump) => {
-            const isNear = Math.abs(Math.log10(timeSec) - Math.log10(jump.sec)) < 0.22;
+            const isNear =
+              jump.sec === 0
+                ? timeSec <= 0
+                : timeSec > 0 && Math.abs(Math.log10(timeSec) - Math.log10(jump.sec)) < 0.22;
             return (
               <button
                 key={jump.label}

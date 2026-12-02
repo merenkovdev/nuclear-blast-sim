@@ -43,6 +43,7 @@ interface BlastMapProps {
   onChangeBasemap: (style: BasemapStyle) => void;
   onEpicenterChange: (coords: LngLat) => void;
   onObserverChange: (coords: LngLat) => void;
+  onEnableBuildings3d: () => void;
 }
 
 const CARTO_API_KEY = import.meta.env.VITE_CARTO_API_KEY?.trim() ?? '';
@@ -82,9 +83,31 @@ function buildZoneGeoJSON(
     });
   }
 
-  // Live animated 2D shockwave ground ring (always aligned with 3D dome)
-  if (layers.shockwave3d && snapshot.shockwaveVisible) {
-    const shockRing = createGeodesicCircleRing(epicenter, snapshot.shockwaveRadiusKm, 96);
+  // Surface crater dark scorched disc (surface / ground-contact bursts only)
+  if (layers.cloud3d && snapshot.craterOpacity > 0.05 && snapshot.craterRadiusKm > 0) {
+    const craterRing = createGeodesicCircleRing(epicenter, snapshot.craterRadiusKm, 64);
+    features.push({
+      type: 'Feature',
+      properties: {
+        id: 'surface-crater',
+        color: '#1c1412',
+        fillOpacity: 0.72 * snapshot.craterOpacity,
+        lineWidth: 1.6,
+      },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [craterRing],
+      },
+    });
+  }
+
+  // Live animated 2D shockwave ground Mach ring (appears only after air shock hits ground!)
+  if (layers.shockwave3d && snapshot.shockwaveVisible && snapshot.groundMachRingRadiusKm > 0.05) {
+    const shockRing = createGeodesicCircleRing(
+      epicenter,
+      snapshot.groundMachRingRadiusKm,
+      96
+    );
     features.push({
       type: 'Feature',
       properties: {
@@ -192,6 +215,152 @@ function buildObserverLineGeoJSON(
   };
 }
 
+function ensureBuildingLodLayers(map: maplibregl.Map, visible: boolean) {
+  // Clean up legacy single-layer ID if left over after hot module reload
+  if (map.getLayer('layer-3d-buildings')) {
+    map.removeLayer('layer-3d-buildings');
+  }
+
+  // Hide built-in CARTO 3D/pseudo-3D building layers permanently, and hide CARTO 2D footprints
+  // while our 3D LOD buildings are ON so mismatched OSM outlines never double-render underneath!
+  const styleLayers = map.getStyle()?.layers ?? [];
+  for (const layer of styleLayers) {
+    if (
+      layer.id === 'layer-3d-buildings-tall' ||
+      layer.id === 'layer-3d-buildings-detail'
+    ) {
+      continue;
+    }
+    if (
+      layer.type === 'fill-extrusion' ||
+      layer.id === 'building-top' ||
+      layer.id.includes('building-3d') ||
+      layer.id.includes('3d-building')
+    ) {
+      map.setLayoutProperty(layer.id, 'visibility', 'none');
+    } else if (layer.id === 'building' && layer.type === 'fill') {
+      map.setLayoutProperty(layer.id, 'visibility', visible ? 'none' : 'visible');
+    }
+  }
+
+  if (!map.getSource('openfreemap-buildings')) {
+    map.addSource('openfreemap-buildings', {
+      type: 'vector',
+      url: 'https://tiles.openfreemap.org/planet',
+      attribution: '© OpenFreeMap, © OpenStreetMap',
+    });
+  }
+
+  const vis = visible ? 'visible' : 'none';
+  const beforeId = map.getLayer('observer-line-layer') ? 'observer-line-layer' : undefined;
+
+  // LOD 1: Tall buildings & landmarks (>= 20m) visible from zoom 12.2 for skyline scale
+  if (!map.getLayer('layer-3d-buildings-tall')) {
+    map.addLayer(
+      {
+        id: 'layer-3d-buildings-tall',
+        type: 'fill-extrusion',
+        source: 'openfreemap-buildings',
+        'source-layer': 'building',
+        minzoom: 12.2,
+        filter: [
+          'all',
+          ['!=', ['get', 'hide_3d'], true],
+          ['>=', ['to-number', ['get', 'render_height'], 0], 20],
+        ],
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate',
+            ['linear'],
+            ['to-number', ['get', 'render_height'], 20],
+            20,
+            '#2c405f',
+            70,
+            '#405c85',
+            180,
+            '#698ec0',
+          ],
+          'fill-extrusion-height': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12.2,
+            0,
+            12.9,
+            ['to-number', ['get', 'render_height'], 20],
+          ],
+          'fill-extrusion-base': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            12.2,
+            0,
+            12.9,
+            ['to-number', ['get', 'render_min_height'], 0],
+          ],
+          'fill-extrusion-opacity': 1.0,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      beforeId
+    );
+  }
+
+  // LOD 2: Low- and mid-rise urban fabric (< 20m) revealed smoothly at district zoom >= 13.4
+  if (!map.getLayer('layer-3d-buildings-detail')) {
+    map.addLayer(
+      {
+        id: 'layer-3d-buildings-detail',
+        type: 'fill-extrusion',
+        source: 'openfreemap-buildings',
+        'source-layer': 'building',
+        minzoom: 13.4,
+        filter: [
+          'all',
+          ['!=', ['get', 'hide_3d'], true],
+          ['<', ['to-number', ['get', 'render_height'], 10], 20],
+        ],
+        layout: { visibility: vis },
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate',
+            ['linear'],
+            ['to-number', ['get', 'render_height'], 10],
+            0,
+            '#192438',
+            10,
+            '#22324c',
+            20,
+            '#2c405f',
+          ],
+          'fill-extrusion-height': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            13.4,
+            0,
+            14.0,
+            ['to-number', ['get', 'render_height'], 10],
+          ],
+          'fill-extrusion-base': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            13.4,
+            0,
+            14.0,
+            ['to-number', ['get', 'render_min_height'], 0],
+          ],
+          'fill-extrusion-opacity': 1.0,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      beforeId
+    );
+  }
+}
+
 export const BlastMap: React.FC<BlastMapProps> = ({
   params,
   effects,
@@ -209,6 +378,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
   onChangeBasemap,
   onEpicenterChange,
   onObserverChange,
+  onEnableBuildings3d,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -241,9 +411,9 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       container: containerRef.current,
       center: [params.epicenter.lng, params.epicenter.lat],
       zoom: initialZoom,
-      pitch: 64,
+      pitch: 56,
       bearing: -18,
-      maxPitch: 82,
+      maxPitch: 64,
       minZoom: 1.5,
       maxZoom: 17,
       canvasContextAttributes: { antialias: true },
@@ -323,17 +493,17 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         firstSymbolLayerId
       );
 
-      // Subtle shaded relief layer so mountain ridges stand out on dark & satellite maps
+      // Crisp shaded mountain relief (artifact-free even when 3D terrain mesh is OFF)
       map.addLayer(
         {
           id: 'layer-hillshade',
           type: 'hillshade',
           source: 'hillshade-dem',
-          layout: { visibility: layers.terrain3d ? 'visible' : 'none' },
+          layout: { visibility: 'visible' },
           paint: {
-            'hillshade-exaggeration': 0.45,
+            'hillshade-exaggeration': 0.36,
             'hillshade-shadow-color': '#020612',
-            'hillshade-highlight-color': '#475569',
+            'hillshade-highlight-color': '#3f4f66',
             'hillshade-accent-color': '#0f172a',
           },
         },
@@ -341,7 +511,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       );
 
       if (layers.terrain3d) {
-        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.5 });
+        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.35 });
       }
 
       // CARTO Voyager raster overlay (authenticated via transformRequest)
@@ -430,112 +600,8 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         },
       });
 
-      // 3D City Buildings — 2-tier Smart LOD (OpenFreeMap free OpenMapTiles planet source)
-      map.addSource('openfreemap-buildings', {
-        type: 'vector',
-        url: 'https://tiles.openfreemap.org/planet',
-        attribution: '© OpenFreeMap, © OpenStreetMap',
-      });
-
-      // LOD 1: Tall buildings & landmarks (>= 35m) visible from zoom 12.6 for skyline scale
-      map.addLayer({
-        id: 'layer-3d-buildings-tall',
-        type: 'fill-extrusion',
-        source: 'openfreemap-buildings',
-        'source-layer': 'building',
-        minzoom: 12.6,
-        filter: [
-          'all',
-          ['!=', ['get', 'hide_3d'], true],
-          ['>=', ['coalesce', ['get', 'render_height'], 0], 35],
-        ],
-        layout: {
-          visibility: layers.buildings3d ? 'visible' : 'none',
-        },
-        paint: {
-          'fill-extrusion-color': [
-            'interpolate',
-            ['linear'],
-            ['coalesce', ['get', 'render_height'], 35],
-            35,
-            '#2c405f',
-            90,
-            '#405c85',
-            220,
-            '#698ec0',
-          ],
-          'fill-extrusion-height': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            12.6,
-            0,
-            13.4,
-            ['coalesce', ['get', 'render_height'], 35],
-          ],
-          'fill-extrusion-base': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            12.6,
-            0,
-            13.4,
-            ['coalesce', ['get', 'render_min_height'], 0],
-          ],
-          'fill-extrusion-opacity': 1.0,
-          'fill-extrusion-vertical-gradient': true,
-        },
-      });
-
-      // LOD 2: Low- and mid-rise urban fabric (< 35m) revealed cleanly at street zoom >= 14.1
-      map.addLayer({
-        id: 'layer-3d-buildings-detail',
-        type: 'fill-extrusion',
-        source: 'openfreemap-buildings',
-        'source-layer': 'building',
-        minzoom: 14.1,
-        filter: [
-          'all',
-          ['!=', ['get', 'hide_3d'], true],
-          ['<', ['coalesce', ['get', 'render_height'], 10], 35],
-        ],
-        layout: {
-          visibility: layers.buildings3d ? 'visible' : 'none',
-        },
-        paint: {
-          'fill-extrusion-color': [
-            'interpolate',
-            ['linear'],
-            ['coalesce', ['get', 'render_height'], 10],
-            0,
-            '#192438',
-            15,
-            '#22324c',
-            35,
-            '#2c405f',
-          ],
-          'fill-extrusion-height': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            14.1,
-            0,
-            14.8,
-            ['coalesce', ['get', 'render_height'], 10],
-          ],
-          'fill-extrusion-base': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            14.1,
-            0,
-            14.8,
-            ['coalesce', ['get', 'render_min_height'], 0],
-          ],
-          'fill-extrusion-opacity': 1.0,
-          'fill-extrusion-vertical-gradient': true,
-        },
-      });
+      // 3D City Buildings — 2-tier Smart LOD (type-safe & HMR-resilient)
+      ensureBuildingLodLayers(map, layers.buildings3d);
 
       // Observer measurement line
       map.addSource('observer-line', {
@@ -640,23 +706,25 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     }
   }, [basemap, mapLoaded]);
 
-  // Sync 3D Terrain & 3D City Buildings layers
+  // Sync 3D Terrain independently (hillshade stays visible for artifact-free relief depth)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !isMapReadyRef.current) return;
 
     if (map.getSource('terrain-dem')) {
       map.setTerrain(
-        layers.terrain3d ? { source: 'terrain-dem', exaggeration: 1.5 } : null
+        layers.terrain3d ? { source: 'terrain-dem', exaggeration: 1.35 } : null
       );
     }
-    if (map.getLayer('layer-hillshade')) {
-      map.setLayoutProperty(
-        'layer-hillshade',
-        'visibility',
-        layers.terrain3d ? 'visible' : 'none'
-      );
-    }
+    map.triggerRepaint();
+  }, [layers.terrain3d, mapLoaded]);
+
+  // Sync 3D City Buildings (2-tier Smart LOD, HMR-safe)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isMapReadyRef.current) return;
+
+    ensureBuildingLodLayers(map, layers.buildings3d);
     const bldgVis = layers.buildings3d ? 'visible' : 'none';
     if (map.getLayer('layer-3d-buildings-tall')) {
       map.setLayoutProperty('layer-3d-buildings-tall', 'visibility', bldgVis);
@@ -664,7 +732,8 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     if (map.getLayer('layer-3d-buildings-detail')) {
       map.setLayoutProperty('layer-3d-buildings-detail', 'visibility', bldgVis);
     }
-  }, [layers.terrain3d, layers.buildings3d, mapLoaded]);
+    map.triggerRepaint();
+  }, [layers.buildings3d, mapLoaded]);
 
   // Sync GeoJSON layers, Three.js 3D state, and Markers
   useEffect(() => {
@@ -736,7 +805,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     map.flyTo({
       center: [params.epicenter.lng, params.epicenter.lat],
       zoom,
-      pitch: is3DView ? 64 : 0,
+      pitch: is3DView ? 56 : 0,
       bearing: is3DView ? -18 : 0,
       duration: 1100,
       essential: true,
@@ -750,7 +819,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     const next3D = !is3DView;
     setIs3DView(next3D);
     map.easeTo({
-      pitch: next3D ? 66 : 0,
+      pitch: next3D ? 56 : 0,
       bearing: next3D ? -18 : 0,
       duration: 750,
     });
@@ -766,7 +835,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     map.flyTo({
       center: [params.epicenter.lng, params.epicenter.lat],
       zoom,
-      pitch: is3DView ? 66 : 0,
+      pitch: is3DView ? 56 : 0,
       bearing: is3DView ? -18 : 0,
       duration: 900,
     });
@@ -783,7 +852,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     map.flyTo({
       center: [params.epicenter.lng, params.epicenter.lat],
       zoom: Math.min(zoom + 0.35, 14),
-      pitch: 78,
+      pitch: 63,
       bearing: -10,
       duration: 1000,
     });
@@ -792,19 +861,22 @@ export const BlastMap: React.FC<BlastMapProps> = ({
   const handleCity3DView = () => {
     const map = mapRef.current;
     if (!map) return;
+    onEnableBuildings3d();
     setIs3DView(true);
     map.flyTo({
       center: [params.epicenter.lng, params.epicenter.lat],
       zoom: 14.8,
-      pitch: 66,
+      pitch: 58,
       bearing: -24,
       duration: 1100,
     });
   };
 
-  // Subtle blinding flash overlay during initial detonation milliseconds
+  // Subtle blinding flash overlay during initial detonation milliseconds (not at T=0)
   const flashOverlayAlpha =
-    snapshot.timeSec < 2.5 ? Math.min(0.68, snapshot.flashIntensity * 0.68) : 0;
+    snapshot.timeSec > 0 && snapshot.timeSec < 2.5
+      ? Math.min(0.68, snapshot.flashIntensity * 0.68)
+      : 0;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#06080f]">
@@ -882,10 +954,10 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         <button
           onClick={handleCity3DView}
           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-sky-300 hover:bg-slate-800/70 transition-colors cursor-pointer"
-          title="Приблизить к эпицентру на уровень 3D-зданий и кварталов"
+          title="Приблизить камеру на уровень кварталов и зданий"
         >
           <Building2 className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">Здания 3D</span>
+          <span className="hidden lg:inline">Кварталы</span>
         </button>
 
         <button

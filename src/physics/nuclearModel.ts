@@ -15,21 +15,21 @@ const RAD_TO_DEG = 180 / Math.PI;
 const SPEED_OF_SOUND_KM_S = 0.34;
 
 // Empirical cloud geometry knots derived from Glasstone & Dolan (1977)
-// and documented Tsar Bomba / Castle Bravo measurements.
+// and documented Trinity / Hiroshima / Castle Bravo / Tsar Bomba measurements.
 const CLOUD_KNOTS: Array<{
   kt: number;
   topKm: number;
   baseKm: number;
   capRadiusKm: number;
 }> = [
-  { kt: 0.5, topKm: 2.4, baseKm: 1.3, capRadiusKm: 0.55 },
-  { kt: 1, topKm: 3.2, baseKm: 1.8, capRadiusKm: 0.75 },
-  { kt: 15, topKm: 11.4, baseKm: 6.4, capRadiusKm: 2.4 },
-  { kt: 100, topKm: 15.2, baseKm: 9.4, capRadiusKm: 4.8 },
-  { kt: 1000, topKm: 21.5, baseKm: 13.4, capRadiusKm: 11.0 },
-  { kt: 15000, topKm: 40.0, baseKm: 22.0, capRadiusKm: 36.0 },
-  { kt: 50000, topKm: 64.0, baseKm: 32.0, capRadiusKm: 47.5 },
-  { kt: 100000, topKm: 76.0, baseKm: 38.0, capRadiusKm: 57.5 },
+  { kt: 0.5, topKm: 2.5, baseKm: 1.6, capRadiusKm: 0.8 },
+  { kt: 1, topKm: 3.3, baseKm: 2.2, capRadiusKm: 1.05 },
+  { kt: 15, topKm: 11.4, baseKm: 8.2, capRadiusKm: 3.3 },
+  { kt: 100, topKm: 15.2, baseKm: 10.6, capRadiusKm: 5.8 },
+  { kt: 1000, topKm: 21.5, baseKm: 13.5, capRadiusKm: 12.0 },
+  { kt: 15000, topKm: 40.0, baseKm: 22.5, capRadiusKm: 35.0 },
+  { kt: 50000, topKm: 64.0, baseKm: 37.5, capRadiusKm: 47.5 },
+  { kt: 100000, topKm: 76.0, baseKm: 45.0, capRadiusKm: 57.5 },
 ];
 
 function clamp(v: number, min: number, max: number): number {
@@ -40,7 +40,7 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function interpolateCloud(yieldKt: number): CloudDimensions {
+function interpolateCloud(yieldKt: number, hobKm: number): CloudDimensions {
   const y = clamp(yieldKt, 0.5, 100000);
   const logY = Math.log10(y);
 
@@ -60,11 +60,19 @@ function interpolateCloud(yieldKt: number): CloudDimensions {
     1
   );
 
-  const topKm = lerp(k0.topKm, k1.topKm, t);
-  const baseKm = lerp(k0.baseKm, k1.baseKm, t);
+  const groundRefTopKm = lerp(k0.topKm, k1.topKm, t);
+  const groundRefBaseKm = lerp(k0.baseKm, k1.baseKm, t);
   const capRadiusKm = lerp(k0.capRadiusKm, k1.capRadiusKm, t);
-  const stemRadiusKm = Math.max(0.18, capRadiusKm * 0.21);
-  // Stabilization time scales weakly with yield (~6 min for 15 kt, ~10-12 min for 50 Mt)
+  const capThicknessKm = Math.max(0.4, groundRefTopKm - groundRefBaseKm);
+
+  // A buoyant nuclear cloud always rises ABOVE its detonation altitude (never sinks below HOB)
+  const topKm =
+    hobKm > 0
+      ? Math.max(groundRefTopKm, hobKm + Math.max(capThicknessKm * 1.4, groundRefTopKm * 0.55))
+      : groundRefTopKm;
+  const baseKm = Math.max(0.15, topKm - capThicknessKm);
+  const stemRadiusKm = Math.max(0.14, capRadiusKm * 0.2);
+  // Stabilization time scales weakly with yield (~6 min for 15 kt, ~11 min for 50 Mt)
   const stabilizationTimeSec = 300 + 85 * Math.log10(Math.max(1, y));
 
   return {
@@ -150,7 +158,7 @@ export function computeBlastEffects(params: SimulationParams): BlastEffects {
   const distantWindowBreakKm =
     yieldKt >= 10000 ? 110 * Math.pow(yieldKt / 1000, 0.53) : null;
 
-  const cloud = interpolateCloud(yieldKt);
+  const cloud = interpolateCloud(yieldKt, effectiveHobM / 1000);
 
   const zones: BlastZoneInfo[] = [
     {
@@ -315,8 +323,45 @@ export function computeTimeSnapshot(
   params: SimulationParams,
   timeSec: number
 ): TimeSnapshot {
-  const t = Math.max(0.001, timeSec);
   const hobKm = effects.effectiveHobM / 1000;
+  const surfaceContactFactor = effects.falloutFactor;
+
+  // Honest T = 0 pre-detonation state
+  if (timeSec <= 0) {
+    return {
+      timeSec: 0,
+      phaseId: 'pre-detonation',
+      phaseTitle: 'Готовность к детонации',
+      phaseDescription:
+        hobKm > 0
+          ? `Точка подрыва на высоте ${effects.effectiveHobM.toLocaleString('ru-RU')} м над поверхностью. Нажмите ▶ (или Пробел) для запуска с 0 с.`
+          : 'Наземный подрыв (0 м). Нажмите ▶ (или Пробел) для запуска с 0 с.',
+      surfaceContactFactor,
+      flashIntensity: 0,
+      fireballRadiusKm: 0,
+      fireballCenterAltKm: hobKm,
+      fireballGlow: 0,
+      shockCenterAltKm: hobKm,
+      shockwaveRadiusKm: 0,
+      groundMachRingRadiusKm: 0,
+      shockwaveVisible: false,
+      shockwaveOpacity: 0,
+      cloudProgress: 0,
+      cloudTopKm: hobKm,
+      cloudBaseKm: hobKm,
+      cloudCapRadiusKm: 0,
+      cloudStemRadiusKm: 0,
+      stemConnectProgress: 0,
+      cloudUnderglow: 0,
+      baseSurgeRadiusKm: 0,
+      baseSurgeOpacity: 0,
+      craterRadiusKm: 0,
+      craterOpacity: 0,
+      falloutProgress: 0,
+    };
+  }
+
+  const t = Math.max(0.001, timeSec);
 
   // Flash intensity peaks immediately, decays sharply
   const flashDecayT = Math.max(0.3, effects.thermalPeakTimeSec * 1.4);
@@ -325,54 +370,162 @@ export function computeTimeSnapshot(
   // Fireball growth & rise
   const fbPeakTime = Math.max(0.4, effects.thermalPeakTimeSec * 1.8);
   const fbGrowth = 1 - Math.exp(-Math.pow(t / fbPeakTime, 0.65) * 2.4);
-  const fbCoolFade = clamp(1 - (t - effects.fireballDurationSec * 0.65) / (effects.fireballDurationSec * 1.8), 0, 1);
-  const fireballRadiusKm = effects.fireballRadiusKm * clamp(fbGrowth, 0.06, 1.0);
+  const fbCoolFade = clamp(
+    1 - (t - effects.fireballDurationSec * 0.65) / (effects.fireballDurationSec * 1.8),
+    0,
+    1
+  );
+  const fireballRadiusKm = effects.fireballRadiusKm * clamp(fbGrowth, 0.04, 1.0);
   const fireballGlow = clamp(fbCoolFade, 0, 1);
 
-  // Buoyant rise of fireball center before becoming the mushroom cap
-  const riseStart = fbPeakTime * 0.6;
-  const riseFraction = clamp((t - riseStart) / effects.cloud.stabilizationTimeSec, 0, 1);
+  // Buoyant rise: surface fireball starts grounded (0 km) and lifts slowly; airburst hovers cleanly at HOB
+  const riseStart = fbPeakTime * (0.55 + surfaceContactFactor * 0.35);
+  const riseFraction = clamp(
+    (t - riseStart) / effects.cloud.stabilizationTimeSec,
+    0,
+    1
+  );
   const smoothRise = 1 - Math.pow(1 - riseFraction, 2.2);
+  const startAltKm = lerp(hobKm, 0, surfaceContactFactor);
   const fireballCenterAltKm = Math.max(
-    hobKm,
-    lerp(hobKm, effects.cloud.baseKm + (effects.cloud.topKm - effects.cloud.baseKm) * 0.45, smoothRise)
+    startAltKm,
+    lerp(
+      startAltKm,
+      effects.cloud.baseKm + (effects.cloud.topKm - effects.cloud.baseKm) * 0.45,
+      smoothRise
+    )
   );
 
-  // Shockwave front
+  // Shockwave front: expands as a sphere centered at HOB (airburst) or dome at 0m (surface)
   const shockwaveRadiusKm = computeShockRadiusAtTimeKm(t, effects);
-  const maxVisualShockKm = Math.max(effects.lightBlastRadiusKm * 2.4, effects.distantWindowBreakKm ?? 0);
-  const shockwaveVisible = shockwaveRadiusKm > fireballRadiusKm * 0.55 && shockwaveRadiusKm <= maxVisualShockKm * 1.35;
+  const maxVisualShockKm = Math.max(
+    effects.lightBlastRadiusKm * 2.4,
+    effects.distantWindowBreakKm ?? 0
+  );
+  const shockwaveVisible =
+    shockwaveRadiusKm > fireballRadiusKm * 0.45 &&
+    shockwaveRadiusKm <= maxVisualShockKm * 1.35;
   const shockwaveOpacity = shockwaveVisible
-    ? clamp(1 - Math.pow(shockwaveRadiusKm / (maxVisualShockKm * 1.25), 1.35), 0.08, 0.92)
+    ? clamp(
+        1 - Math.pow(shockwaveRadiusKm / (maxVisualShockKm * 1.25), 1.35),
+        0.08,
+        0.92
+      )
     : 0;
 
-  // Mushroom cloud formation (starts rising right after fireball stabilizes, peaks at stabilizationTimeSec)
-  const cloudStart = Math.max(1.2, fbPeakTime * 0.8);
-  const rawCloudP = clamp((t - cloudStart) / effects.cloud.stabilizationTimeSec, 0, 1);
-  const cloudProgress = 1 - Math.pow(1 - rawCloudP, 2.35);
+  // Ground Mach reflection ring only forms once the spherical air shock reaches ground zero (R > HOB)
+  const groundMachRingRadiusKm =
+    shockwaveRadiusKm > hobKm
+      ? Math.sqrt(shockwaveRadiusKm * shockwaveRadiusKm - hobKm * hobKm)
+      : 0;
 
-  const cloudTopKm = lerp(hobKm + fireballRadiusKm, effects.cloud.topKm, cloudProgress);
-  const cloudBaseKm = lerp(Math.max(0.1, hobKm * 0.6), effects.cloud.baseKm, cloudProgress);
-  const capSpreadProgress = clamp((t - cloudStart * 1.5) / (effects.cloud.stabilizationTimeSec * 1.25), 0, 1);
+  // Mushroom cloud formation (emerges smoothly as the fireball peaks and cools)
+  const cloudStart = Math.max(1.5, fbPeakTime * 0.95);
+  const rawCloudP = clamp((t - cloudStart) / effects.cloud.stabilizationTimeSec, 0, 1);
+  const cloudProgress = 1 - Math.pow(1 - rawCloudP, 2.25);
+
+  const cloudTopKm = lerp(startAltKm + fireballRadiusKm, effects.cloud.topKm, cloudProgress);
+
+  // Keep cap horizontal spread synchronized with vertical rise so the cap NEVER looks like a stretched vertical egg!
+  const capSpreadProgress = 1 - Math.pow(1 - rawCloudP, 2.05);
   const cloudCapRadiusKm = lerp(
-    fireballRadiusKm * 0.95,
+    Math.max(fireballRadiusKm * 1.15, effects.cloud.capRadiusKm * 0.12),
     effects.cloud.capRadiusKm,
-    1 - Math.pow(1 - capSpreadProgress, 1.8)
+    capSpreadProgress
   );
-  const cloudStemRadiusKm = lerp(
-    fireballRadiusKm * 0.35,
-    effects.cloud.stemRadiusKm,
+
+  // Enforce realistic mushroom cap aspect ratio (width / height in ~1.7 .. 3.8) at EVERY yield, HOB, and timestamp
+  const targetCapThicknessKm = Math.max(0.25, effects.cloud.topKm - effects.cloud.baseKm);
+  const rawCapThicknessKm = lerp(
+    Math.max(fireballRadiusKm * 1.15, targetCapThicknessKm * 0.14),
+    targetCapThicknessKm,
     cloudProgress
   );
+  // Cap thickness is always <= ~1.05 * capRadius (so diameter/height >= ~1.9) and >= ~0.48 * capRadius
+  const boundedCapThicknessKm = clamp(
+    rawCapThicknessKm,
+    cloudCapRadiusKm * 0.48,
+    cloudCapRadiusKm * 1.05
+  );
+  const cloudBaseKm = Math.max(
+    startAltKm * 0.15 + 0.05,
+    cloudTopKm - Math.min(boundedCapThicknessKm, Math.max(0.15, cloudTopKm * 0.72))
+  );
+
+  // Proportional stem radius: slender column for airburst (~16% of cap), sturdier debris column for surface (~26% of cap)
+  const stemToCapRatio = lerp(0.16, 0.26, surfaceContactFactor);
+  const cloudStemRadiusKm = Math.max(
+    0.07,
+    cloudCapRadiusKm * stemToCapRatio * lerp(0.85, 1.0, cloudProgress)
+  );
+
+  // Stem connection: surface burst is welded to the ground immediately;
+  // airburst initially hovers detached while shockwave hits ground, then suction stem rises and fuses 100% into cap.
+  const shockGroundHitSec = hobKm > 0 ? computeShockArrivalSec(hobKm, effects) : 0;
+  const airStemDelay =
+    shockGroundHitSec + clamp(2.0 + Math.log10(Math.max(1, effects.yieldKt)) * 1.4, 2.0, 9.0);
+  const airStemFuseDuration = 18 + 12 * Math.log10(Math.max(1, effects.yieldKt));
+  const rawAirStemRise = clamp((t - airStemDelay) / airStemFuseDuration, 0, 1);
+  // Smooth ease-out curve so the column accelerates upward after Mach reflection and joins cleanly
+  const airStemRise = 1 - Math.pow(1 - rawAirStemRise, 1.8);
+
+  // Only extreme high-altitude airbursts (HOB > 4.5 km AND > 8x fireball radius) remain detached
+  const highAltExcess = Math.max(
+    0,
+    Math.min(
+      hobKm / Math.max(0.25, effects.fireballRadiusKm) - 8.0,
+      (hobKm - 4.5) * 2.0
+    )
+  );
+  const maxAirStemConnect = clamp(1 - highAltExcess * 0.08, 0.35, 1.0);
+  const stemConnectProgress = lerp(
+    airStemRise * maxAirStemConnect,
+    1.0,
+    surfaceContactFactor
+  );
+
+  // Surface base surge (expanding dust/debris torus rolling outward strictly wider than the stem!)
+  const baseSurgeProgress = clamp(
+    (t - Math.max(1.5, fbPeakTime)) / Math.max(45, effects.cloud.stabilizationTimeSec * 0.38),
+    0,
+    1
+  );
+  const rawSurgeRadiusKm = lerp(
+    fireballRadiusKm * 1.25,
+    Math.max(fireballRadiusKm * 3.4, effects.cloud.capRadiusKm * 0.52),
+    1 - Math.pow(1 - baseSurgeProgress, 1.7)
+  );
+  const baseSurgeRadiusKm =
+    surfaceContactFactor > 0.08
+      ? Math.max(cloudStemRadiusKm * 1.85, rawSurgeRadiusKm)
+      : 0;
+  const baseSurgeOpacity =
+    surfaceContactFactor > 0.08
+      ? surfaceContactFactor *
+        clamp(baseSurgeProgress * 3.5, 0, 1) *
+        clamp(1 - (t - 900) / 3600, 0.25, 0.92)
+      : 0;
+
+  // Ground crater / scorched blast pit (surface & ground-contact bursts only)
+  const craterRadiusKm =
+    surfaceContactFactor > 0.12
+      ? effects.fireballRadiusKm * 0.44 * Math.pow(surfaceContactFactor, 0.65)
+      : 0;
+  const craterOpacity =
+    surfaceContactFactor > 0.12
+      ? clamp((t - 0.35) / 2.0, 0, 1) * surfaceContactFactor
+      : 0;
 
   // Internal incandescent underglow inside cloud cap cools over ~2-3 minutes
-  const cloudUnderglow = clamp(Math.exp(-t / Math.max(18, effects.fireballDurationSec * 2.8)), 0, 1);
+  const cloudUnderglow = clamp(
+    Math.exp(-t / Math.max(18, effects.fireballDurationSec * 2.8)),
+    0,
+    1
+  );
 
-  // Fallout downwind drift develops over 10 min -> 6 hours
+  // Fallout downwind drift develops over 3 min -> 4 hours
   const falloutProgress =
-    effects.falloutFactor > 0.08
-      ? clamp((t - 180) / (3600 * 3.5), 0, 1)
-      : 0;
+    effects.falloutFactor > 0.08 ? clamp((t - 180) / (3600 * 3.5), 0, 1) : 0;
 
   // Determine human-readable current phase
   let phaseId: TimeSnapshot['phaseId'] = 'flash';
@@ -382,20 +535,37 @@ export function computeTimeSnapshot(
 
   if (t < Math.max(1.5, effects.thermalPeakTimeSec * 0.9)) {
     phaseId = 'flash';
-    phaseTitle = 'Световая вспышка и тепловой импульс';
+    phaseTitle =
+      surfaceContactFactor > 0.5
+        ? 'Наземная вспышка и испарение грунта'
+        : 'Воздушная вспышка и тепловой импульс';
     phaseDescription =
-      'Свет и тепловое излучение распространяются со скоростью света, опережая ударную волну на десятки секунд.';
+      surfaceContactFactor > 0.5
+        ? 'Ослепительная вспышка на поверхности мгновенно испаряет породу и формирует кратер.'
+        : `Вспышка на высоте ${effects.effectiveHobM.toLocaleString('ru-RU')} м; свет и тепло достигают земли раньше ударной волны.`;
   } else if (t < Math.max(12, effects.fireballDurationSec * 1.15)) {
     phaseId = 'fireball';
-    phaseTitle = 'Огненный шар и отрыв ударной волны';
-    phaseDescription = `Огненный шар достигает ~${(effects.fireballRadiusKm * 2).toFixed(1)} км в диаметре и начинает стремительно всплывать вверх.`;
+    phaseTitle =
+      surfaceContactFactor > 0.5
+        ? 'Полусфера огненного шара и выброс грунта'
+        : 'Сферический огненный шар в воздухе';
+    phaseDescription =
+      surfaceContactFactor > 0.5
+        ? `Огненный шар (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} км) вгрызается в землю и поднимает массивную пылевую колонну.`
+        : `Огненный шар (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} км) парит над поверхностью; сферическая волна отражается от земли (эффект Маха).`;
   } else if (shockwaveRadiusKm < effects.lightBlastRadiusKm * 1.15) {
     phaseId = 'shockwave';
     phaseTitle = 'Распространение ударной волны';
-    phaseDescription = `Фронт ударной волны проходит отметку ${shockwaveRadiusKm.toFixed(1)} км от эпицентра; начинается формирование ножки гриба.`;
+    phaseDescription =
+      groundMachRingRadiusKm > 0
+        ? `Фронт ударной волны по поверхности проходит отметку ${groundMachRingRadiusKm.toFixed(1)} км от эпицентра.`
+        : `Сферическая ударная волна спускается с высоты ${effects.effectiveHobM.toLocaleString('ru-RU')} м к поверхности.`;
   } else if (cloudProgress < 0.94) {
     phaseId = 'cloud-rise';
-    phaseTitle = 'Подъём грибовидного облака';
+    phaseTitle =
+      surfaceContactFactor > 0.5
+        ? 'Подъём пылевой колонны и базисной волны'
+        : 'Подъём светлого облака в стратосферу';
     phaseDescription = `Облако поднимается на высоту ${cloudTopKm.toFixed(1)} км, пробивая слои атмосферы и растекаясь в широкую шляпку.`;
   } else if (t < 1800) {
     phaseId = 'stabilized';
@@ -418,11 +588,14 @@ export function computeTimeSnapshot(
     phaseId,
     phaseTitle,
     phaseDescription,
+    surfaceContactFactor,
     flashIntensity,
     fireballRadiusKm,
     fireballCenterAltKm,
     fireballGlow,
+    shockCenterAltKm: hobKm,
     shockwaveRadiusKm,
+    groundMachRingRadiusKm,
     shockwaveVisible,
     shockwaveOpacity,
     cloudProgress,
@@ -430,7 +603,12 @@ export function computeTimeSnapshot(
     cloudBaseKm,
     cloudCapRadiusKm,
     cloudStemRadiusKm,
+    stemConnectProgress,
     cloudUnderglow,
+    baseSurgeRadiusKm,
+    baseSurgeOpacity,
+    craterRadiusKm,
+    craterOpacity,
     falloutProgress,
   };
 }
@@ -686,6 +864,7 @@ export function formatAreaKm2(areaKm2: number): string {
 }
 
 export function formatTimeSec(sec: number): string {
+  if (sec <= 0) return '0.00 с';
   if (sec < 1) return `${sec.toFixed(2)} с`;
   if (sec < 60) return `${sec.toFixed(1)} с`;
   if (sec < 3600) {
