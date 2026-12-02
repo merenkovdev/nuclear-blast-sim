@@ -506,10 +506,10 @@ export function computeTimeSnapshot(
         clamp(1 - (t - 900) / 3600, 0.25, 0.92)
       : 0;
 
-  // Ground crater / scorched blast pit (surface & ground-contact bursts only)
+  // Ground crater (Glasstone & Dolan scaling: R_crater ≈ 0.041 * Y^(1/3) km -> ~2.0 km diameter for 15 Mt Castle Bravo)
   const craterRadiusKm =
     surfaceContactFactor > 0.12
-      ? effects.fireballRadiusKm * 0.44 * Math.pow(surfaceContactFactor, 0.65)
+      ? 0.041 * Math.cbrt(effects.yieldKt) * Math.pow(surfaceContactFactor, 0.75)
       : 0;
   const craterOpacity =
     surfaceContactFactor > 0.12

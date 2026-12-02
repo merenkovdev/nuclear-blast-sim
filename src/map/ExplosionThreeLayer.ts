@@ -369,6 +369,9 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
   private baseSurgeMat: THREE.ShaderMaterial;
 
   private capGroup: THREE.Group;
+  private capNormRadiusScale = 1;
+  private capNormMinY = 0;
+  private capNormHeightScale = 1;
   private stemGroup: THREE.Group;
   private baseSkirtGroup: THREE.Group;
   private baseSurgeGroup: THREE.Group;
@@ -633,6 +636,16 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
       lobe.scale.set(0.36, 0.25, 0.36);
       this.capGroup.add(lobe);
     }
+
+    // Calibrate exact unit bounding box of capGroup so 3D rendered diameter & height match physics 1:1
+    this.capGroup.updateMatrixWorld(true);
+    const unitCapBox = new THREE.Box3().setFromObject(this.capGroup);
+    const unitMeanRadius =
+      ((unitCapBox.max.x - unitCapBox.min.x) + (unitCapBox.max.z - unitCapBox.min.z)) * 0.25;
+    const unitHeight = Math.max(0.1, unitCapBox.max.y - unitCapBox.min.y);
+    this.capNormRadiusScale = unitMeanRadius > 0 ? 1 / unitMeanRadius : 1;
+    this.capNormMinY = unitCapBox.min.y;
+    this.capNormHeightScale = 1 / unitHeight;
 
     // 4B. Organic Turbulent Stem Assembly (normalized unit height 0..1, radius ~1)
     this.stemGroup = new THREE.Group();
@@ -953,11 +966,11 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
       this.cloudStemMat.uniforms.uUnderglow.value =
         snapshot.cloudUnderglow * (0.45 + 0.55 * s);
 
-      // Position & scale the multi-lobe cap assembly
-      const anvilSpread =
-        1.0 + Math.min(0.14, Math.max(0, Math.log10(Math.max(10, effects.yieldKt)) / 36));
-      this.capGroup.position.set(0, baseM, 0);
-      this.capGroup.scale.set(capRadiusM * anvilSpread, capHeightM, capRadiusM * anvilSpread);
+      // Position & scale the multi-lobe cap assembly with calibrated 1:1 real-meter bounding box
+      const capScaleXZ = capRadiusM * this.capNormRadiusScale;
+      const capScaleY = capHeightM * this.capNormHeightScale;
+      this.capGroup.position.set(0, baseM - this.capNormMinY * capScaleY, 0);
+      this.capGroup.scale.set(capScaleXZ, capScaleY, capScaleXZ);
 
       // Position & scale the turbulent stem assembly
       const stemConnect = snapshot.stemConnectProgress;
