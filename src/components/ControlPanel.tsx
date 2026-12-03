@@ -4,7 +4,6 @@ import {
   GitCompare,
   Layers,
   MapPin,
-  Radio,
   Sliders,
   Wind,
 } from 'lucide-react';
@@ -16,8 +15,9 @@ import {
   LocationPreset,
   SimulationParams,
 } from '../types/simulation';
-import { DEVICE_PRESETS, LOCATION_PRESETS } from '../data/presets';
+import { getDevicePresets, getLocationPresets } from '../data/presets';
 import { formatYield } from '../physics/nuclearModel';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface ControlPanelProps {
   params: SimulationParams;
@@ -38,8 +38,8 @@ interface ControlPanelProps {
 const MIN_LOG = Math.log10(0.5);
 const MAX_LOG = Math.log10(100000);
 
-function yieldToSlider(yieldKt: number): number {
-  const clamped = Math.min(100000, Math.max(0.5, yieldKt));
+function yieldToSlider(kt: number): number {
+  const clamped = Math.min(100000, Math.max(0.5, kt));
   return Math.round(((Math.log10(clamped) - MIN_LOG) / (MAX_LOG - MIN_LOG)) * 1000);
 }
 
@@ -52,20 +52,12 @@ function sliderToYield(val: number): number {
   return Math.round(raw / 1000) * 1000;
 }
 
-const COMPASS_LABELS: Array<{ deg: number; label: string }> = [
-  { deg: 0, label: 'С' },
-  { deg: 45, label: 'СВ' },
-  { deg: 90, label: 'В' },
-  { deg: 135, label: 'ЮВ' },
-  { deg: 180, label: 'Ю' },
-  { deg: 225, label: 'ЮЗ' },
-  { deg: 270, label: 'З' },
-  { deg: 315, label: 'СЗ' },
-];
+const COMPASS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const COMPASS_RU = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
 
-function getCompassName(deg: number): string {
-  const idx = Math.round(((deg % 360) / 45)) % 8;
-  return COMPASS_LABELS[idx].label;
+function getCompassName(deg: number, isEn: boolean): string {
+  const idx = Math.round((deg % 360) / 45) % 8;
+  return isEn ? COMPASS_EN[idx] : COMPASS_RU[idx];
 }
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
@@ -82,28 +74,33 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onChangeComparePreset,
   onToggleLayer,
 }) => {
-  const testSites = LOCATION_PRESETS.filter((l) => l.category === 'test-site');
-  const historicalStrikes = LOCATION_PRESETS.filter(
+  const { lang, isEn, t } = useLanguage();
+  const numLocale = isEn ? 'en-US' : 'ru-RU';
+  const devicePresets = getDevicePresets(lang);
+  const locationPresets = getLocationPresets(lang);
+
+  const testSites = locationPresets.filter((l) => l.category === 'test-site');
+  const historicalStrikes = locationPresets.filter(
     (l) => l.category === 'historical-strike'
   );
 
   return (
-    <aside className="w-[310px] xl:w-[330px] h-full flex flex-col bg-[#0b0f19] border-r border-slate-800/80 overflow-hidden shrink-0 z-20">
-      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-5">
+    <aside className="w-[276px] min-[1400px]:w-[324px] h-full flex flex-col bg-[#0b0f19] border-r border-slate-800/80 overflow-hidden shrink-0 z-20">
+      <div className="flex-1 overflow-y-auto px-3.5 min-[1400px]:px-4 py-3.5 space-y-5">
         {/* Section 1: Historical Device Presets */}
         <section>
           <div className="flex items-center justify-between mb-2">
             <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               <Flame className="w-3.5 h-3.5 text-amber-400" />
-              Заряды и испытания
+              {t('Warheads & Historical Tests', 'Заряды и испытания')}
             </h2>
             <span className="text-[10px] font-mono text-slate-500">
-              {DEVICE_PRESETS.length} пресетов
+              {devicePresets.length} {t('presets', 'пресетов')}
             </span>
           </div>
 
           <div className="space-y-1.5">
-            {DEVICE_PRESETS.map((preset) => {
+            {devicePresets.map((preset) => {
               const active = params.presetId === preset.id;
               return (
                 <button
@@ -130,7 +127,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                           : 'bg-slate-800 text-slate-300'
                       }`}
                     >
-                      {formatYield(preset.yieldKt)}
+                      {formatYield(preset.yieldKt, lang)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between mt-0.5 text-[10px] text-slate-400">
@@ -151,15 +148,17 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <section className="pt-3 border-t border-slate-800/80 space-y-3.5">
           <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             <Sliders className="w-3.5 h-3.5 text-amber-400" />
-            Параметры взрыва
+            {t('Detonation Parameters', 'Параметры взрыва')}
           </h2>
 
           {/* Logarithmic Yield Slider */}
           <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3">
             <div className="flex items-baseline justify-between mb-1.5">
-              <span className="text-xs text-slate-300">Мощность заряда</span>
+              <span className="text-xs text-slate-300">
+                {t('Explosive Yield', 'Мощность заряда')}
+              </span>
               <span className="font-mono text-sm font-bold text-amber-400">
-                {formatYield(params.yieldKt)}
+                {formatYield(params.yieldKt, lang)}
               </span>
             </div>
             <input
@@ -171,11 +170,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               className="w-full"
             />
             <div className="flex justify-between text-[9px] font-mono text-slate-500 mt-1">
-              <span>0.5 кт</span>
-              <span>15 кт</span>
-              <span>1 Мт</span>
-              <span>50 Мт</span>
-              <span>100 Мт</span>
+              <span>{t('0.5 kt', '0.5 кт')}</span>
+              <span>{t('15 kt', '15 кт')}</span>
+              <span>{t('1 Mt', '1 Мт')}</span>
+              <span>{t('50 Mt', '50 Мт')}</span>
+              <span>{t('100 Mt', '100 Мт')}</span>
             </div>
           </div>
 
@@ -190,7 +189,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'
                 }`}
               >
-                Воздушный
+                {t('Airburst', 'Воздушный')}
               </button>
               <button
                 onClick={() => onChangeBurstType('surface')}
@@ -200,16 +199,18 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'
                 }`}
               >
-                Наземный
+                {t('Surface', 'Наземный')}
               </button>
             </div>
 
             {params.burstType === 'airburst' && (
               <div>
                 <div className="flex items-baseline justify-between mb-1">
-                  <span className="text-xs text-slate-400">Высота подрыва</span>
+                  <span className="text-xs text-slate-400">
+                    {t('Height of Burst', 'Высота подрыва')}
+                  </span>
                   <span className="font-mono text-xs font-semibold text-slate-200">
-                    {params.heightOfBurstM.toLocaleString('ru-RU')} м
+                    {params.heightOfBurstM.toLocaleString(numLocale)} {t('m', 'м')}
                   </span>
                 </div>
                 <input
@@ -233,13 +234,17 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               {effects.falloutFactor > 0.25 ? (
                 <span>
-                  Огненный шар касается поверхности → испарение грунта и сильный
-                  радиоактивный шлейф по ветру.
+                  {t(
+                    'Fireball contacts the surface → soil vaporization and heavy downwind radioactive fallout.',
+                    'Огненный шар касается поверхности → испарение грунта и сильный радиоактивный шлейф по ветру.'
+                  )}
                 </span>
               ) : (
                 <span>
-                  Воздушный подрыв выше радиуса огненного шара → максимум ударной волны,
-                  минимум локальных осадков.
+                  {t(
+                    'Airburst clears fireball radius → wider blast Mach stem, minimal local fallout.',
+                    'Воздушный подрыв выше радиуса огненного шара → максимум ударной волны, минимум локальных осадков.'
+                  )}
                 </span>
               )}
             </div>
@@ -250,12 +255,12 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <section className="pt-3 border-t border-slate-800/80 space-y-2">
           <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             <MapPin className="w-3.5 h-3.5 text-amber-400" />
-            Исторические места взрывов
+            {t('Historical Blast Sites', 'Исторические места взрывов')}
           </h2>
 
           <div className="space-y-1.5">
             <div className="text-[10px] text-slate-500 font-medium">
-              Испытательные полигоны
+              {t('Nuclear Test Sites', 'Испытательные полигоны')}
             </div>
             <div className="flex flex-wrap gap-1">
               {testSites.map((loc) => (
@@ -270,7 +275,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               ))}
             </div>
             <div className="text-[10px] text-slate-500 font-medium pt-1">
-              Боевое применение (1945)
+              {t('Wartime Bombings (1945)', 'Боевое применение (1945)')}
             </div>
             <div className="flex flex-wrap gap-1">
               {historicalStrikes.map((loc) => (
@@ -291,24 +296,26 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <section className="pt-3 border-t border-slate-800/80 space-y-2">
           <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             <GitCompare className="w-3.5 h-3.5 text-sky-400" />
-            Сравнение масштабов (A vs B)
+            {t('Scale Comparison (A vs B)', 'Сравнение масштабов (A vs B)')}
           </h2>
           <select
             value={comparePresetId ?? ''}
             onChange={(e) => onChangeComparePreset(e.target.value || null)}
             className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-xs text-slate-200 focus:outline-none focus:border-sky-400"
           >
-            <option value="">Без сравнения</option>
-            {DEVICE_PRESETS.map((p) => (
+            <option value="">{t('No comparison', 'Без сравнения')}</option>
+            {devicePresets.map((p) => (
               <option key={p.id} value={p.id}>
-                Сравнить с: {p.shortName}
+                {t('Compare with:', 'Сравнить с:')} {p.shortName}
               </option>
             ))}
           </select>
           {comparePresetId && (
             <p className="text-[10.5px] text-sky-300/85 leading-snug">
-              Голубой пунктир на карте и 3D-силуэт рядом показывают масштаб выбранного
-              заряда для сравнения.
+              {t(
+                'Cyan dashed rings on the map and a side-by-side 3D ghost cloud illustrate the comparison yield.',
+                'Голубой пунктир на карте и 3D-силуэт рядом показывают масштаб выбранного заряда для сравнения.'
+              )}
             </p>
           )}
         </section>
@@ -317,13 +324,15 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <section className="pt-3 border-t border-slate-800/80 space-y-2.5">
           <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             <Wind className="w-3.5 h-3.5 text-purple-400" />
-            Ветер (для шлейфа осадков)
+            {t('Prevailing Wind (Fallout)', 'Ветер (для шлейфа осадков)')}
           </h2>
           <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3 space-y-2.5">
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-400">Скорость ветра</span>
-                <span className="font-mono text-slate-200">{params.windSpeedKmh} км/ч</span>
+                <span className="text-slate-400">{t('Wind Speed', 'Скорость ветра')}</span>
+                <span className="font-mono text-slate-200">
+                  {params.windSpeedKmh} {t('km/h', 'км/ч')}
+                </span>
               </div>
               <input
                 type="range"
@@ -340,9 +349,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-400">Направление сноса</span>
+                <span className="text-slate-400">
+                  {t('Downwind Bearing', 'Направление сноса')}
+                </span>
                 <span className="font-mono text-slate-200">
-                  {params.windDirectionDeg}° ({getCompassName(params.windDirectionDeg)})
+                  {params.windDirectionDeg}° ({getCompassName(params.windDirectionDeg, isEn)})
                 </span>
               </div>
               <input
@@ -364,22 +375,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <section className="pt-3 border-t border-slate-800/80 pb-4">
           <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
             <Layers className="w-3.5 h-3.5 text-amber-400" />
-            Визуальные слои
+            {t('Visual Layers', 'Визуальные слои')}
           </h2>
           <div className="grid grid-cols-2 gap-1.5">
             {(
               [
-                ['terrain3d', '3D-рельеф', '#34d399'],
-                ['buildings3d', '3D-здания', '#60a5fa'],
-                ['cloud3d', '3D-облако', '#e2e8f0'],
-                ['shockwave3d', 'Волна 3D', '#7dd3fc'],
-                ['altitudeScale', 'Шкала высот', '#10b981'],
-                ['fireball', 'Огненный шар', '#fef08a'],
-                ['heavyBlast', 'Зона 20 psi', '#ef4444'],
-                ['moderateBlast', 'Зона 5 psi', '#f97316'],
-                ['thermal', 'Тепло 3-й ст.', '#f59e0b'],
-                ['lightBlast', 'Стёкла 1 psi', '#38bdf8'],
-                ['fallout', 'Осадки', '#c084fc'],
+                ['terrain3d', t('3D Terrain', '3D-рельеф'), '#34d399'],
+                ['buildings3d', t('3D Buildings', '3D-здания'), '#60a5fa'],
+                ['cloud3d', t('3D Cloud', '3D-облако'), '#e2e8f0'],
+                ['shockwave3d', t('3D Shockwave', 'Волна 3D'), '#7dd3fc'],
+                ['altitudeScale', t('Alt. Scale', 'Шкала высот'), '#10b981'],
+                ['fireball', t('Fireball', 'Огненный шар'), '#fef08a'],
+                ['heavyBlast', t('20 psi Zone', 'Зона 20 psi'), '#ef4444'],
+                ['moderateBlast', t('5 psi Zone', 'Зона 5 psi'), '#f97316'],
+                ['thermal', t('Thermal 3rd°', 'Тепло 3-й ст.'), '#f59e0b'],
+                ['lightBlast', t('1 psi Glass', 'Стёкла 1 psi'), '#38bdf8'],
+                ['fallout', t('Fallout', 'Осадки'), '#c084fc'],
               ] as Array<[keyof LayerVisibility, string, string]>
             ).map(([key, label, dotColor]) => {
               const on = layers[key];
@@ -406,12 +417,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             })}
           </div>
         </section>
-      </div>
-
-      {/* Subtle footer note */}
-      <div className="px-4 py-2 border-t border-slate-800/80 bg-slate-950/60 flex items-center gap-2 text-[10px] text-slate-500">
-        <Radio className="w-3 h-3 text-amber-500/80 shrink-0" />
-        <span>Расчёты по открытым моделям Гласстона и Долана</span>
       </div>
     </aside>
   );

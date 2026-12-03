@@ -91,6 +91,20 @@ input[type='range']::-webkit-slider-thumb:hover {
   filter: invert(0.9);
 }
 
-.maplibregl-canvas {
+.maplibregl-canvas,
+.cesium-widget canvas {
   outline: none;
+}
+
+.cesium-viewer-bottom {
+  display: none !important;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

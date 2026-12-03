@@ -19,13 +19,14 @@ import {
   PointInspection,
   TimeSnapshot,
 } from '../types/simulation';
-import { DEVICE_PRESETS, TREATIES_HISTORY } from '../data/presets';
+import { getDevicePresets, getTreatiesHistory } from '../data/presets';
 import {
   formatAreaKm2,
   formatDistanceKm,
   formatTimeSec,
   formatYield,
 } from '../physics/nuclearModel';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface AnalyticsPanelProps {
   activePreset: DevicePreset | null;
@@ -39,12 +40,18 @@ interface AnalyticsPanelProps {
 
 type TabId = 'effects' | 'scale' | 'history';
 
+/**
+ * Interactive SVG Atmospheric Cross-Section Diagram (0 .. 80 km)
+ */
 const AtmosphereCrossSection: React.FC<{
   effects: BlastEffects;
   snapshot: TimeSnapshot;
   compareEffects: BlastEffects | null;
   compareLabel: string | null;
 }> = ({ effects, snapshot, compareEffects, compareLabel }) => {
+  const { lang, t } = useLanguage();
+  const kmUnit = t('km', 'км');
+
   const maxAltKm = Math.max(
     20,
     Math.ceil((Math.max(effects.cloud.topKm, compareEffects?.cloud.topKm ?? 0) * 1.15) / 10) * 10
@@ -99,33 +106,31 @@ const AtmosphereCrossSection: React.FC<{
           cx={cx}
           cy={capCy}
           rx={capRx}
-          ry={capH * 0.52}
+          ry={capH * 0.5}
           fill={fill}
           stroke={stroke}
-          strokeWidth={1.2}
+          strokeWidth={1.25}
           strokeDasharray={dashed ? '3 2' : undefined}
         />
       </g>
     );
   };
 
-  const primaryCx = compareEffects ? 118 : 152;
+  const primaryCx = compareEffects ? 118 : 162;
   const compareCx = 224;
-
   const everestY = altToY(8.849);
   const airlinerY = altToY(11);
   const tropoY = altToY(12);
   const stratoY = altToY(50);
 
   return (
-    <div className="rounded-xl bg-[#070b14] border border-slate-800/90 p-2.5">
-      <div className="flex items-center justify-between mb-1.5 px-1">
-        <span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
-          <Mountain className="w-3.5 h-3.5 text-emerald-400" />
-          Профиль атмосферы (вид сбоку)
+    <div className="rounded-xl bg-slate-950/75 border border-slate-800/85 p-2.5">
+      <div className="flex items-center justify-between mb-1.5 px-0.5">
+        <span className="text-[11px] font-semibold text-slate-300">
+          {t('Atmospheric Profile (Side View)', 'Профиль атмосферы (вид сбоку)')}
         </span>
         <span className="font-mono text-[10px] text-amber-300">
-          Пик: {effects.cloud.topKm.toFixed(1)} км
+          {t('Peak:', 'Пик:')} {effects.cloud.topKm.toFixed(1)} {kmUnit}
         </span>
       </div>
 
@@ -161,7 +166,7 @@ const AtmosphereCrossSection: React.FC<{
               strokeDasharray="3 3"
             />
             <text x="38" y={stratoY - 4} fill="#64748b" fontSize="8" fontFamily="JetBrains Mono">
-              МЕЗОСФЕРА (&gt;50 км)
+              {t('MESOSPHERE (>50 km)', 'МЕЗОСФЕРА (>50 км)')}
             </text>
           </g>
         )}
@@ -175,7 +180,7 @@ const AtmosphereCrossSection: React.FC<{
           strokeDasharray="2 3"
         />
         <text x="38" y={tropoY - 4} fill="#38bdf8" opacity="0.7" fontSize="8" fontFamily="JetBrains Mono">
-          СТРАТОСФЕРА (&gt;12 км)
+          {t('STRATOSPHERE (>12 km)', 'СТРАТОСФЕРА (>12 км)')}
         </text>
 
         {/* Left altitude ruler */}
@@ -201,7 +206,7 @@ const AtmosphereCrossSection: React.FC<{
             );
           })}
         <text x="8" y={padTop - 4} fill="#64748b" fontSize="8" fontFamily="JetBrains Mono">
-          км
+          {kmUnit}
         </text>
 
         {/* Reference landmark: Mount Everest (8.85 km) */}
@@ -213,7 +218,7 @@ const AtmosphereCrossSection: React.FC<{
             strokeWidth="1"
           />
           <text x="41" y={everestY - 3} fill="#34d399" fontSize="7.5" fontFamily="Inter">
-            Эверест 8.8 км
+            {t('Everest 8.8 km', 'Эверест 8.8 км')}
           </text>
         </g>
 
@@ -235,7 +240,7 @@ const AtmosphereCrossSection: React.FC<{
             fontSize="7.5"
             fontFamily="Inter"
           >
-            Самолёт 11 км
+            {t('Airliner 11 km', 'Самолёт 11 км')}
           </text>
         </g>
 
@@ -272,7 +277,9 @@ const AtmosphereCrossSection: React.FC<{
                 fontSize="7.5"
                 fontFamily="JetBrains Mono"
               >
-                {isAir ? `Подрыв ${hobKm.toFixed(1)} км` : 'Наземный 0 м'}
+                {isAir
+                  ? t(`Burst ${hobKm.toFixed(1)} km`, `Подрыв ${hobKm.toFixed(1)} км`)
+                  : t('Surface 0 m', 'Наземный 0 м')}
               </text>
             </g>
           );
@@ -339,7 +346,7 @@ const AtmosphereCrossSection: React.FC<{
           fontSize="8.5"
           fontFamily="JetBrains Mono"
         >
-          {formatYield(effects.yieldKt)} ({effects.cloud.topKm.toFixed(0)} км)
+          {formatYield(effects.yieldKt, lang)} ({effects.cloud.topKm.toFixed(0)} {kmUnit})
         </text>
         {compareEffects && compareLabel && (
           <text
@@ -350,7 +357,8 @@ const AtmosphereCrossSection: React.FC<{
             fontSize="8.5"
             fontFamily="JetBrains Mono"
           >
-            {formatYield(compareEffects.yieldKt)} ({compareEffects.cloud.topKm.toFixed(0)} км)
+            {formatYield(compareEffects.yieldKt, lang)} ({compareEffects.cloud.topKm.toFixed(0)}{' '}
+            {kmUnit})
           </text>
         )}
       </svg>
@@ -367,12 +375,18 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   inspection,
   onClearObserver,
 }) => {
+  const { lang, isEn, t } = useLanguage();
+  const numLocale = isEn ? 'en-US' : 'ru-RU';
+  const kmUnit = t('km', 'км');
   const [tab, setTab] = useState<TabId>('effects');
+
+  const devicePresets = getDevicePresets(lang);
+  const treatiesHistory = getTreatiesHistory(lang);
 
   // Nearest historical preset for context if user moved yield slider manually
   const contextPreset =
     activePreset ??
-    DEVICE_PRESETS.reduce((best, item) =>
+    devicePresets.reduce((best, item) =>
       Math.abs(Math.log10(item.yieldKt) - Math.log10(effects.yieldKt)) <
       Math.abs(Math.log10(best.yieldKt) - Math.log10(effects.yieldKt))
         ? item
@@ -383,14 +397,14 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   const everestRatio = effects.cloud.topKm / 8.849;
 
   return (
-    <aside className="w-[330px] xl:w-[360px] h-full flex flex-col bg-[#0b0f19] border-l border-slate-800/80 overflow-hidden shrink-0 z-20">
+    <aside className="w-[296px] min-[1400px]:w-[356px] h-full flex flex-col bg-[#0b0f19] border-l border-slate-800/80 overflow-hidden shrink-0 z-20">
       {/* Tabs Header */}
       <div className="grid grid-cols-3 gap-1 p-2 border-b border-slate-800/80 bg-slate-950/50">
         {(
           [
-            ['effects', 'Последствия', Activity],
-            ['scale', 'Масштаб', Mountain],
-            ['history', 'История', BookOpen],
+            ['effects', t('Effects', 'Последствия'), Activity],
+            ['scale', t('Scale', 'Масштаб'), Mountain],
+            ['history', t('History', 'История'), BookOpen],
           ] as Array<[TabId, string, React.FC<{ className?: string }>]>
         ).map(([id, label, Icon]) => {
           const active = tab === id;
@@ -404,8 +418,8 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/70 border border-transparent'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{label}</span>
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{label}</span>
             </button>
           );
         })}
@@ -419,49 +433,59 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-2.5">
                 <div className="text-[10px] text-slate-400 flex items-center gap-1">
-                  <Flame className="w-3 h-3 text-yellow-300" />
-                  Огненный шар (Ø)
+                  <Flame className="w-3 h-3 text-yellow-300 shrink-0" />
+                  <span className="truncate">{t('Fireball (Ø)', 'Огненный шар (Ø)')}</span>
                 </div>
                 <div className="font-mono text-base font-bold text-yellow-200 mt-0.5">
-                  {formatDistanceKm(effects.fireballRadiusKm * 2)}
+                  {formatDistanceKm(effects.fireballRadiusKm * 2, lang)}
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Свечение ~{formatTimeSec(effects.fireballDurationSec)}
+                  {t('Glow', 'Свечение')} ~{formatTimeSec(effects.fireballDurationSec, lang)}
                 </div>
               </div>
 
               <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-2.5">
                 <div className="text-[10px] text-slate-400 flex items-center gap-1">
-                  <Cloud className="w-3 h-3 text-amber-400" />
-                  Высота облака
+                  <Cloud className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="truncate">{t('Cloud Altitude', 'Высота облака')}</span>
                 </div>
                 <div className="font-mono text-base font-bold text-amber-300 mt-0.5">
-                  {effects.cloud.topKm.toFixed(1)} км
+                  {effects.cloud.topKm.toFixed(1)} {kmUnit}
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Шляпка Ø ~{(effects.cloud.capRadiusKm * 2).toFixed(0)} км
+                  {t('Cap Ø', 'Шляпка Ø')} ~{(effects.cloud.capRadiusKm * 2).toFixed(0)} {kmUnit}
                 </div>
               </div>
 
               <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-2.5">
-                <div className="text-[10px] text-slate-400">Зона 5 psi (площадь)</div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {t('5 psi Zone (Area)', 'Зона 5 psi (площадь)')}
+                </div>
                 <div className="font-mono text-base font-bold text-orange-400 mt-0.5">
-                  {formatAreaKm2(moderateZone.areaKm2)}
+                  {formatAreaKm2(moderateZone.areaKm2, lang)}
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Радиус {formatDistanceKm(moderateZone.radiusKm)}
+                  {t('Radius', 'Радиус')} {formatDistanceKm(moderateZone.radiusKm, lang)}
                 </div>
               </div>
 
               <div className="rounded-xl bg-slate-900/65 border border-slate-800/80 p-2.5">
-                <div className="text-[10px] text-slate-400">Выбитые стёкла (1 psi)</div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {t('Window Break (1 psi)', 'Выбитые стёкла (1 psi)')}
+                </div>
                 <div className="font-mono text-base font-bold text-sky-300 mt-0.5">
-                  {formatDistanceKm(effects.lightBlastRadiusKm)}
+                  {formatDistanceKm(effects.lightBlastRadiusKm, lang)}
                 </div>
                 <div className="text-[10px] text-slate-500">
                   {effects.distantWindowBreakKm
-                    ? `Эхо до ~${Math.round(effects.distantWindowBreakKm)} км`
-                    : `Площадь ${formatAreaKm2(Math.PI * effects.lightBlastRadiusKm ** 2)}`}
+                    ? t(
+                        `Ducting ~${Math.round(effects.distantWindowBreakKm)} km`,
+                        `Эхо до ~${Math.round(effects.distantWindowBreakKm)} км`
+                      )
+                    : `${t('Area', 'Площадь')} ${formatAreaKm2(
+                        Math.PI * effects.lightBlastRadiusKm ** 2,
+                        lang
+                      )}`}
                 </div>
               </div>
             </div>
@@ -471,13 +495,13 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
                   <Eye className="w-3.5 h-3.5" />
-                  <span>Точка наблюдателя</span>
+                  <span>{t('Observer Point', 'Точка наблюдателя')}</span>
                 </div>
                 {inspection && (
                   <button
                     onClick={onClearObserver}
                     className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
-                    title="Убрать маркер наблюдателя"
+                    title={t('Remove observer marker', 'Убрать маркер наблюдателя')}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -488,24 +512,28 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 <>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="bg-slate-950/60 rounded-lg p-2 border border-slate-800/80">
-                      <div className="text-[10px] text-slate-400">Дистанция</div>
+                      <div className="text-[10px] text-slate-400">
+                        {t('Distance', 'Дистанция')}
+                      </div>
                       <div className="font-mono text-sm font-bold text-cyan-200">
-                        {formatDistanceKm(inspection.distanceKm)}
+                        {formatDistanceKm(inspection.distanceKm, lang)}
                       </div>
                     </div>
                     <div className="bg-slate-950/60 rounded-lg p-2 border border-slate-800/80">
                       <div className="text-[10px] text-slate-400 flex items-center gap-1">
                         <Clock className="w-2.5 h-2.5" />
-                        Приход волны
+                        {t('Shock Arrival', 'Приход волны')}
                       </div>
                       <div className="font-mono text-sm font-bold text-amber-200">
-                        {formatTimeSec(inspection.shockArrivalSec)}
+                        {formatTimeSec(inspection.shockArrivalSec, lang)}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-slate-950/50 border border-slate-800/70">
-                    <span className="text-slate-400">На отметке T+{formatTimeSec(snapshot.timeSec)}:</span>
+                    <span className="text-slate-400">
+                      {t('At', 'На отметке')} T+{formatTimeSec(snapshot.timeSec, lang)}:
+                    </span>
                     <span
                       className={`font-semibold ${
                         snapshot.timeSec <= 0
@@ -516,20 +544,22 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                       }`}
                     >
                       {snapshot.timeSec <= 0
-                        ? 'До детонации'
+                        ? t('Pre-detonation', 'До детонации')
                         : inspection.shockPassedAtTime
-                          ? 'Волна уже прошла'
-                          : 'Волна ещё в пути'}
+                          ? t('Shockwave passed', 'Волна уже прошла')
+                          : t('Wave en route', 'Волна ещё в пути')}
                     </span>
                   </div>
 
                   <div className="space-y-1.5 text-[11px]">
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Избыточное давление:</span>
+                      <span className="text-slate-400">
+                        {t('Peak Overpressure:', 'Избыточное давление:')}
+                      </span>
                       <span className="font-mono text-slate-200 font-semibold">
                         {inspection.overpressureKpa >= 10
-                          ? `${Math.round(inspection.overpressureKpa)} кПа`
-                          : `${inspection.overpressureKpa.toFixed(1)} кПа`}{' '}
+                          ? `${Math.round(inspection.overpressureKpa)} ${t('kPa', 'кПа')}`
+                          : `${inspection.overpressureKpa.toFixed(1)} ${t('kPa', 'кПа')}`}{' '}
                         ({inspection.overpressurePsi.toFixed(1)} psi)
                       </span>
                     </div>
@@ -538,11 +568,13 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                     </p>
 
                     <div className="flex justify-between gap-2 pt-1">
-                      <span className="text-slate-400">Тепловой импульс:</span>
+                      <span className="text-slate-400">
+                        {t('Thermal Fluence:', 'Тепловой импульс:')}
+                      </span>
                       <span className="font-mono text-amber-300 font-semibold">
                         {inspection.thermalFluenceCalCm2 >= 10
-                          ? `${Math.round(inspection.thermalFluenceCalCm2)} кал/см²`
-                          : `${inspection.thermalFluenceCalCm2.toFixed(1)} кал/см²`}
+                          ? `${Math.round(inspection.thermalFluenceCalCm2)} ${t('cal/cm²', 'кал/см²')}`
+                          : `${inspection.thermalFluenceCalCm2.toFixed(1)} ${t('cal/cm²', 'кал/см²')}`}
                       </span>
                     </div>
                     <p className="text-slate-300 leading-snug text-[10.5px]">
@@ -550,10 +582,10 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                     </p>
 
                     <div className="pt-1.5 border-t border-cyan-500/20 flex justify-between text-[10.5px] text-cyan-200/85">
-                      <span>Облако на горизонте:</span>
+                      <span>{t('Cloud on Horizon:', 'Облако на горизонте:')}</span>
                       <span className="font-mono font-semibold">
-                        угол {inspection.cloudTopAngularDeg.toFixed(1)}° (шар{' '}
-                        {inspection.fireballAngularDeg.toFixed(1)}°)
+                        {t('elev', 'угол')} {inspection.cloudTopAngularDeg.toFixed(1)}° (
+                        {t('fireball', 'шар')} {inspection.fireballAngularDeg.toFixed(1)}°)
                       </span>
                     </div>
 
@@ -561,7 +593,10 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                       <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-200 text-[10.5px] flex items-start gap-1.5">
                         <Radio className="w-3.5 h-3.5 text-purple-400 shrink-0 mt-0.5" />
                         <span>
-                          Точка попадает в шлейф осадков:{' '}
+                          {t(
+                            'Inside downwind fallout plume:',
+                            'Точка попадает в шлейф осадков:'
+                          )}{' '}
                           <strong>{inspection.inFalloutZone.doseRate}</strong>
                         </span>
                       </div>
@@ -570,9 +605,10 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 </>
               ) : (
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Нажмите на любую точку на карте в режиме «Инспектор», чтобы увидеть
-                  время прихода ударной волны, давление, тепловой импульс и угловой размер
-                  облака с этого места.
+                  {t(
+                    'Click anywhere on the map in "Inspector" mode to calculate shockwave arrival time, overpressure, thermal fluence, and angular cloud height from that location.',
+                    'Нажмите на любую точку на карте в режиме «Инспектор», чтобы увидеть время прихода ударной волны, давление, тепловой импульс и угловой размер облака с этого места.'
+                  )}
                 </p>
               )}
             </div>
@@ -580,7 +616,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             {/* Detailed Zones List */}
             <div className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Зоны поражения
+                {t('Impact Zones', 'Зоны поражения')}
               </h3>
               {effects.zones.map((z) => (
                 <div
@@ -598,12 +634,12 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                       </span>
                     </div>
                     <span className="font-mono text-xs font-bold text-slate-100 shrink-0">
-                      {formatDistanceKm(z.radiusKm)}
+                      {formatDistanceKm(z.radiusKm, lang)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 pl-4.5">
                     <span>{z.threshold}</span>
-                    <span>S = {formatAreaKm2(z.areaKm2)}</span>
+                    <span>A = {formatAreaKm2(z.areaKm2, lang)}</span>
                   </div>
                   <p className="text-[10.5px] text-slate-400 leading-snug pt-0.5">
                     {z.description}
@@ -617,27 +653,33 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-purple-200 flex items-center gap-1.5">
                       <Radio className="w-3.5 h-3.5 text-purple-400" />
-                      Радиоактивный шлейф
+                      {t('Radioactive Fallout Plume', 'Радиоактивный шлейф')}
                     </span>
                     <span className="font-mono text-xs font-bold text-purple-300">
-                      до{' '}
+                      {t('up to', 'до')}{' '}
                       {formatDistanceKm(
                         effects.falloutZones[effects.falloutZones.length - 1]
-                          .downwindLengthKm
+                          .downwindLengthKm,
+                        lang
                       )}
                     </span>
                   </div>
                   <p className="text-[10.5px] text-purple-200/75 leading-snug">
-                    При наземном или низком подрыве в облако втягиваются миллионы тонн
-                    грунта, формируя опасный след заражения по направлению ветра.
+                    {t(
+                      'Surface and low-altitude bursts loft millions of tons of irradiated soil into the cloud, creating a hazardous downwind fallout footprint.',
+                      'При наземном или низком подрыве в облако втягиваются миллионы тонн грунта, формируя опасный след заражения по направлению ветра.'
+                    )}
                   </p>
                 </div>
               ) : (
                 <div className="rounded-xl bg-slate-900/40 border border-slate-800/70 p-2.5 text-[10.5px] text-slate-400 leading-snug">
-                  <strong className="text-slate-300">Локальные осадки:</strong> при данном
-                  воздушном подрыве огненный шар не касается грунта, поэтому локальный
-                  радиоактивный шлейф минимален. Переключите на «Наземный», чтобы увидеть
-                  разницу (как в испытании Castle Bravo).
+                  <strong className="text-slate-300">
+                    {t('Local Fallout:', 'Локальные осадки:')}
+                  </strong>{' '}
+                  {t(
+                    'At this airburst altitude the fireball clears the surface, keeping local fallout minimal. Switch to "Surface" to compare (as in Castle Bravo).',
+                    'при данном воздушном подрыве огненный шар не касается грунта, поэтому локальный радиоактивный шлейф минимален. Переключите на «Наземный», чтобы увидеть разницу (как в испытании Castle Bravo).'
+                  )}
                 </div>
               )}
 
@@ -645,10 +687,17 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 <div className="rounded-xl bg-amber-950/20 border border-amber-500/30 p-2.5 flex items-start gap-2 text-[10.5px] text-amber-200/85 leading-snug">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Дальний эффект сверхмощного взрыва:</strong> за счёт отражения
-                    ударной волны от верхних слоёв атмосферы стёкла могут выбиваться на
-                    дистанции до ~{Math.round(effects.distantWindowBreakKm)} км, а
-                    атмосферная волна способна обогнуть земной шар.
+                    <strong>
+                      {t('Long-Range Multi-Megaton Ducting:', 'Дальний эффект сверхмощного взрыва:')}
+                    </strong>{' '}
+                    {t(
+                      `Upper-atmosphere acoustic refraction can shatter windows up to ~${Math.round(
+                        effects.distantWindowBreakKm
+                      )} km away and send pressure waves circling the Earth.`,
+                      `за счёт отражения ударной волны от верхних слоёв атмосферы стёкла могут выбиваться на дистанции до ~${Math.round(
+                        effects.distantWindowBreakKm
+                      )} км, а атмосферная волна способна обогнуть земной шар.`
+                    )}
                   </span>
                 </div>
               )}
@@ -669,28 +718,34 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             <div className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                Ощущение масштаба
+                {t('Sense of Scale', 'Ощущение масштаба')}
               </h3>
 
               <div className="rounded-xl bg-slate-900/60 border border-slate-800/80 p-3 space-y-2.5 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-slate-400">В бомбах «Хиросима» (15 кт)</span>
+                  <span className="text-slate-400">
+                    {t('In Hiroshima Bombs (15 kt)', 'В бомбах «Хиросима» (15 кт)')}
+                  </span>
                   <span className="font-mono font-bold text-amber-300">
                     {effects.hiroshimaEquivalent >= 10
-                      ? `×${Math.round(effects.hiroshimaEquivalent).toLocaleString('ru-RU')}`
+                      ? `×${Math.round(effects.hiroshimaEquivalent).toLocaleString(numLocale)}`
                       : `×${effects.hiroshimaEquivalent.toFixed(2)}`}
                   </span>
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-slate-400">Высота облака к Эвересту</span>
+                  <span className="text-slate-400">
+                    {t('Cloud Height vs Mt. Everest', 'Высота облака к Эвересту')}
+                  </span>
                   <span className="font-mono font-bold text-emerald-300">
-                    ×{everestRatio.toFixed(1)} ({effects.cloud.topKm.toFixed(1)} км)
+                    ×{everestRatio.toFixed(1)} ({effects.cloud.topKm.toFixed(1)} {kmUnit})
                   </span>
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-slate-400">Ко всем бомбам 2-й мировой (~3 Мт)</span>
+                  <span className="text-slate-400">
+                    {t('vs All WWII Explosives (~3 Mt)', 'Ко всем бомбам 2-й мировой (~3 Мт)')}
+                  </span>
                   <span className="font-mono font-bold text-orange-300">
                     {effects.ww2TotalRatio >= 1
                       ? `×${effects.ww2TotalRatio.toFixed(1)}`
@@ -699,9 +754,11 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-slate-400">Эквивалент тротила (ТНТ)</span>
+                  <span className="text-slate-400">
+                    {t('TNT Equivalent', 'Эквивалент тротила (ТНТ)')}
+                  </span>
                   <span className="font-mono font-semibold text-slate-200">
-                    {Math.round(effects.yieldKt * 1000).toLocaleString('ru-RU')} т
+                    {Math.round(effects.yieldKt * 1000).toLocaleString(numLocale)} {t('t', 'т')}
                   </span>
                 </div>
               </div>
@@ -709,43 +766,55 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
               {compareEffects && comparePreset && (
                 <div className="rounded-xl bg-sky-950/25 border border-sky-500/35 p-3 space-y-2 text-xs">
                   <div className="font-semibold text-sky-300">
-                    Сравнение с: {comparePreset.name}
+                    {t('Compared with:', 'Сравнение с:')} {comparePreset.name}
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Отношение энергий:</span>
+                    <span className="text-slate-400">{t('Yield Ratio:', 'Отношение энергий:')}</span>
                     <span className="font-mono font-bold text-sky-200">
                       {effects.yieldKt >= compareEffects.yieldKt
-                        ? `в ${(effects.yieldKt / compareEffects.yieldKt).toFixed(1)}× мощнее`
-                        : `в ${(compareEffects.yieldKt / effects.yieldKt).toFixed(1)}× слабее`}
+                        ? t(
+                            `${(effects.yieldKt / compareEffects.yieldKt).toFixed(1)}× stronger`,
+                            `в ${(effects.yieldKt / compareEffects.yieldKt).toFixed(1)}× мощнее`
+                          )
+                        : t(
+                            `${(compareEffects.yieldKt / effects.yieldKt).toFixed(1)}× smaller`,
+                            `в ${(compareEffects.yieldKt / effects.yieldKt).toFixed(1)}× слабее`
+                          )}
                     </span>
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Площадь 5 psi:</span>
+                    <span className="text-slate-400">{t('5 psi Area:', 'Площадь 5 psi:')}</span>
                     <span className="font-mono text-slate-200">
-                      {formatAreaKm2(moderateZone.areaKm2)} vs{' '}
+                      {formatAreaKm2(moderateZone.areaKm2, lang)} vs{' '}
                       {formatAreaKm2(
                         compareEffects.zones.find((z) => z.id === 'moderateBlast')!
-                          .areaKm2
+                          .areaKm2,
+                        lang
                       )}
                     </span>
                   </div>
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Высота облака:</span>
+                    <span className="text-slate-400">{t('Cloud Top:', 'Высота облака:')}</span>
                     <span className="font-mono text-slate-200">
-                      {effects.cloud.topKm.toFixed(1)} км vs{' '}
-                      {compareEffects.cloud.topKm.toFixed(1)} км
+                      {effects.cloud.topKm.toFixed(1)} {kmUnit} vs{' '}
+                      {compareEffects.cloud.topKm.toFixed(1)} {kmUnit}
                     </span>
                   </div>
                 </div>
               )}
 
               <div className="rounded-xl bg-slate-900/45 border border-slate-800/70 p-3 text-[11px] text-slate-400 leading-relaxed">
-                <strong className="text-slate-200">Почему радиус растёт медленнее мощности?</strong>
+                <strong className="text-slate-200">
+                  {t(
+                    'Why does blast radius grow slower than yield?',
+                    'Почему радиус растёт медленнее мощности?'
+                  )}
+                </strong>
                 <br />
-                Энергия ударной волны распределяется в трёхмерном объёме, поэтому радиус
-                разрушений растёт пропорционально кубическому корню из мощности (увеличение
-                мощности в 1 000 раз увеличивает радиус ударной волны в 10 раз, но площадь
-                разрушений — уже в 100 раз).
+                {t(
+                  'Blast energy expands into three-dimensional volume, so radius scales with the cube root of yield (a 1,000× jump in yield increases blast radius 10× and damaged area 100×).',
+                  'Энергия ударной волны распределяется в трёхмерном объёме, поэтому радиус разрушений растёт пропорционально кубическому корню из мощности (увеличение мощности в 1 000 раз увеличивает радиус ударной волны в 10 раз, но площадь разрушений — уже в 100 раз).'
+                )}
               </div>
             </div>
           </>
@@ -758,7 +827,9 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400">
-                    {activePreset ? 'Историческое досье' : 'Ближайший аналог'}
+                    {activePreset
+                      ? t('Historical Dossier', 'Историческое досье')
+                      : t('Closest Reference Class', 'Ближайший аналог')}
                   </span>
                   <h3 className="text-sm font-bold text-slate-100 mt-0.5">
                     {contextPreset.name}
@@ -775,12 +846,14 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 <div className="text-[11px] text-slate-400 space-y-0.5 bg-slate-950/60 rounded-lg p-2 border border-slate-800/70">
                   {contextPreset.testSite && (
                     <div>
-                      <span className="text-slate-500">Место:</span> {contextPreset.testSite}
+                      <span className="text-slate-500">{t('Site:', 'Место:')}</span>{' '}
+                      {contextPreset.testSite}
                     </div>
                   )}
                   {contextPreset.carrier && (
                     <div>
-                      <span className="text-slate-500">Носитель:</span> {contextPreset.carrier}
+                      <span className="text-slate-500">{t('Delivery:', 'Носитель:')}</span>{' '}
+                      {contextPreset.carrier}
                     </div>
                   )}
                 </div>
@@ -807,9 +880,9 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             <div className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <ShieldAlert className="w-3.5 h-3.5 text-emerald-400" />
-                Почему испытания были прекращены
+                {t('Why Nuclear Testing Was Halted', 'Почему испытания были прекращены')}
               </h3>
-              {TREATIES_HISTORY.map((item) => (
+              {treatiesHistory.map((item) => (
                 <div
                   key={item.year}
                   className="rounded-xl bg-slate-900/50 border border-slate-800/80 p-3 space-y-1"

@@ -1,3 +1,5 @@
+export type Language = 'en' | 'ru';
+
 export interface LngLat {
   lng: number;
   lat: number;

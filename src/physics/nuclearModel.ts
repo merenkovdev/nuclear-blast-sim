@@ -3,6 +3,7 @@ import {
   BlastZoneInfo,
   CloudDimensions,
   FalloutZoneInfo,
+  Language,
   LngLat,
   PointInspection,
   SimulationParams,
@@ -106,7 +107,11 @@ function hobBlastMultiplier(
   return Math.max(0.15, Math.exp(-excess * excess * 0.85));
 }
 
-export function computeBlastEffects(params: SimulationParams): BlastEffects {
+export function computeBlastEffects(
+  params: SimulationParams,
+  lang: Language = 'en'
+): BlastEffects {
+  const isEn = lang === 'en';
   const yieldKt = clamp(params.yieldKt, 0.5, 100000);
   const y13 = Math.cbrt(yieldKt);
   const y04 = Math.pow(yieldKt, 0.4);
@@ -163,63 +168,68 @@ export function computeBlastEffects(params: SimulationParams): BlastEffects {
   const zones: BlastZoneInfo[] = [
     {
       id: 'fireball',
-      label: 'Огненный шар',
-      shortLabel: 'Огненный шар',
-      threshold: 'Плазма > 10 000 °C',
+      label: isEn ? 'Fireball' : 'Огненный шар',
+      shortLabel: isEn ? 'Fireball' : 'Огненный шар',
+      threshold: isEn ? 'Plasma > 10,000 °C' : 'Плазма > 10 000 °C',
       radiusKm: fireballRadiusKm,
       areaKm2: Math.PI * fireballRadiusKm * fireballRadiusKm,
       color: '#fef08a',
       fillOpacity: 0.48,
-      description:
-        'Зона мгновенного испарения и экстремального светового импульса. Температура в центре сопоставима с поверхностью Солнца.',
+      description: isEn
+        ? 'Zone of instantaneous vaporization and blinding thermal emission. Core temperatures rival the surface of the Sun.'
+        : 'Зона мгновенного испарения и экстремального светового импульса. Температура в центре сопоставима с поверхностью Солнца.',
     },
     {
       id: 'heavyBlast',
-      label: 'Полное разрушение (20 psi)',
-      shortLabel: 'Ударная волна 20 psi',
-      threshold: '≥ 138 кПа (20 psi)',
+      label: isEn ? 'Total Destruction (20 psi)' : 'Полное разрушение (20 psi)',
+      shortLabel: isEn ? '20 psi Blast' : 'Ударная волна 20 psi',
+      threshold: isEn ? '≥ 138 kPa (20 psi)' : '≥ 138 кПа (20 psi)',
       radiusKm: heavyBlastRadiusKm,
       areaKm2: Math.PI * heavyBlastRadiusKm * heavyBlastRadiusKm,
       color: '#ef4444',
       fillOpacity: 0.24,
-      description:
-        'Разрушение капитальных железобетонных зданий и промышленных сооружений. Ураганный скоростной напор воздуха свыше 800 км/ч.',
+      description: isEn
+        ? 'Heavily built reinforced-concrete buildings and industrial structures are demolished. Dynamic blast winds exceed 800 km/h.'
+        : 'Разрушение капитальных железобетонных зданий и промышленных сооружений. Ураганный скоростной напор воздуха свыше 800 км/ч.',
     },
     {
       id: 'moderateBlast',
-      label: 'Сильные разрушения (5 psi)',
-      shortLabel: 'Ударная волна 5 psi',
-      threshold: '≥ 35 кПа (5 psi)',
+      label: isEn ? 'Severe Structural Damage (5 psi)' : 'Сильные разрушения (5 psi)',
+      shortLabel: isEn ? '5 psi Blast' : 'Ударная волна 5 psi',
+      threshold: isEn ? '≥ 35 kPa (5 psi)' : '≥ 35 кПа (5 psi)',
       radiusKm: moderateBlastRadiusKm,
       areaKm2: Math.PI * moderateBlastRadiusKm * moderateBlastRadiusKm,
       color: '#f97316',
       fillOpacity: 0.16,
-      description:
-        'Обрушение большинства жилых зданий, срыв крыш, массовые завалы и вторичные пожары от повреждения коммуникаций.',
+      description: isEn
+        ? 'Most residential buildings collapse, roofs are torn off, streets fill with debris, and ruptured utilities trigger widespread fires.'
+        : 'Обрушение большинства жилых зданий, срыв крыш, массовые завалы и вторичные пожары от повреждения коммуникаций.',
     },
     {
       id: 'thermal',
-      label: 'Тепловое излучение (ожоги 3-й ст.)',
-      shortLabel: 'Тепловой импульс',
-      threshold: '≥ 8 кал/см²',
+      label: isEn ? 'Thermal Radiation (3rd-deg. burns)' : 'Тепловое излучение (ожоги 3-й ст.)',
+      shortLabel: isEn ? 'Thermal Pulse' : 'Тепловой импульс',
+      threshold: isEn ? '≥ 8 cal/cm²' : '≥ 8 кал/см²',
       radiusKm: thermalRadiusKm,
       areaKm2: Math.PI * thermalRadiusKm * thermalRadiusKm,
       color: '#f59e0b',
       fillOpacity: 0.11,
-      description:
-        'Интенсивное инфракрасное и световое излучение вызывает тяжёлые ожоги открытой кожи и массовое возгорание дерева, тканей и леса.',
+      description: isEn
+        ? 'Intense infrared and visible flash causes severe full-thickness burns to exposed skin and ignites wood, fabric, and dry vegetation.'
+        : 'Интенсивное инфракрасное и световое излучение вызывает тяжёлые ожоги открытой кожи и массовое возгорание дерева, тканей и леса.',
     },
     {
       id: 'lightBlast',
-      label: 'Выбивание стёкол (1 psi)',
-      shortLabel: 'Ударная волна 1 psi',
-      threshold: '≥ 7 кПа (1 psi)',
+      label: isEn ? 'Window Breakage (1 psi)' : 'Выбивание стёкол (1 psi)',
+      shortLabel: isEn ? '1 psi Blast' : 'Ударная волна 1 psi',
+      threshold: isEn ? '≥ 7 kPa (1 psi)' : '≥ 7 кПа (1 psi)',
       radiusKm: lightBlastRadiusKm,
       areaKm2: Math.PI * lightBlastRadiusKm * lightBlastRadiusKm,
       color: '#38bdf8',
       fillOpacity: 0.07,
-      description:
-        'Массовое разрушение оконного остекления и лёгких конструкций. Основной риск травм — разлетающиеся осколки стекла.',
+      description: isEn
+        ? 'Widespread shattering of windowpanes and damage to light framing. High-velocity flying glass shards pose the primary injury hazard.'
+        : 'Массовое разрушение оконного остекления и лёгких конструкций. Основной риск травм — разлетающиеся осколки стекла.',
     },
   ];
 
@@ -231,33 +241,36 @@ export function computeBlastEffects(params: SimulationParams): BlastEffects {
       ? [
           {
             id: 'falloutHigh',
-            label: 'Опасный шлейф (высокая доза)',
-            doseRate: '≥ 300 рад/ч (1 ч)',
+            label: isEn ? 'Severe Fallout Plume (High Dose)' : 'Опасный шлейф (высокая доза)',
+            doseRate: isEn ? '≥ 300 rad/h (at 1 h)' : '≥ 300 рад/ч (1 ч)',
             downwindLengthKm: 3.1 * falloutScale * Math.pow(windFactor, 0.72),
             maxWidthKm: 0.52 * falloutScale * Math.pow(windFactor, -0.15),
             color: '#a855f7',
-            description:
-              'Критически опасное выпадение радиоактивной пыли и обломков грунта, требующее немедленного укрытия в заглублённых убежищах.',
+            description: isEn
+              ? 'Life-threatening deposition of radioactive dust and pulverized soil requiring immediate underground shelter.'
+              : 'Критически опасное выпадение радиоактивной пыли и обломков грунта, требующее немедленного укрытия в заглублённых убежищах.',
           },
           {
             id: 'falloutMed',
-            label: 'Сильное заражение (средняя доза)',
-            doseRate: '≥ 100 рад/ч (1 ч)',
+            label: isEn ? 'Heavy Contamination (Moderate Dose)' : 'Сильное заражение (средняя доза)',
+            doseRate: isEn ? '≥ 100 rad/h (at 1 h)' : '≥ 100 рад/ч (1 ч)',
             downwindLengthKm: 6.2 * falloutScale * Math.pow(windFactor, 0.78),
             maxWidthKm: 1.05 * falloutScale * Math.pow(windFactor, -0.1),
             color: '#c084fc',
-            description:
-              'Высокий риск острой лучевой болезни при нахождении на открытой местности в первые часы после выпадения осадков.',
+            description: isEn
+              ? 'High risk of acute radiation sickness for unsheltered exposure during the first hours after fallout arrival.'
+              : 'Высокий риск острой лучевой болезни при нахождении на открытой местности в первые часы после выпадения осадков.',
           },
           {
             id: 'falloutLow',
-            label: 'Зона радиоактивного следа',
-            doseRate: '≥ 10 рад/ч (1 ч)',
+            label: isEn ? 'Downwind Fallout Footprint' : 'Зона радиоактивного следа',
+            doseRate: isEn ? '≥ 10 rad/h (at 1 h)' : '≥ 10 рад/ч (1 ч)',
             downwindLengthKm: 13.0 * falloutScale * Math.pow(windFactor, 0.85),
             maxWidthKm: 2.1 * falloutScale * Math.pow(windFactor, -0.05),
             color: '#e879f9',
-            description:
-              'Заметное повышение радиационного фона, заражение почвы, воды и сельхозугодий по направлению ветра.',
+            description: isEn
+              ? 'Elevated radiation levels causing long-term contamination of soil, water supplies, and farmland downwind.'
+              : 'Заметное повышение радиационного фона, заражение почвы, воды и сельхозугодий по направлению ветра.',
           },
         ]
       : [];
@@ -321,8 +334,11 @@ export function computeShockRadiusAtTimeKm(timeSec: number, effects: BlastEffect
 export function computeTimeSnapshot(
   effects: BlastEffects,
   params: SimulationParams,
-  timeSec: number
+  timeSec: number,
+  lang: Language = 'en'
 ): TimeSnapshot {
+  const isEn = lang === 'en';
+  const numLocale = isEn ? 'en-US' : 'ru-RU';
   const hobKm = effects.effectiveHobM / 1000;
   const surfaceContactFactor = effects.falloutFactor;
 
@@ -331,11 +347,15 @@ export function computeTimeSnapshot(
     return {
       timeSec: 0,
       phaseId: 'pre-detonation',
-      phaseTitle: 'Готовность к детонации',
+      phaseTitle: isEn ? 'Ready for Detonation' : 'Готовность к детонации',
       phaseDescription:
         hobKm > 0
-          ? `Точка подрыва на высоте ${effects.effectiveHobM.toLocaleString('ru-RU')} м над поверхностью. Нажмите ▶ (или Пробел) для запуска с 0 с.`
-          : 'Наземный подрыв (0 м). Нажмите ▶ (или Пробел) для запуска с 0 с.',
+          ? isEn
+            ? `Burst point set at ${effects.effectiveHobM.toLocaleString(numLocale)} m AGL. Press ▶ (or Space) to detonate from T+0.00 s.`
+            : `Точка подрыва на высоте ${effects.effectiveHobM.toLocaleString(numLocale)} м над поверхностью. Нажмите ▶ (или Пробел) для запуска с 0 с.`
+          : isEn
+            ? 'Surface burst (0 m). Press ▶ (or Space) to detonate from T+0.00 s.'
+            : 'Наземный подрыв (0 м). Нажмите ▶ (или Пробел) для запуска с 0 с.',
       surfaceContactFactor,
       flashIntensity: 0,
       fireballRadiusKm: 0,
@@ -529,58 +549,95 @@ export function computeTimeSnapshot(
 
   // Determine human-readable current phase
   let phaseId: TimeSnapshot['phaseId'] = 'flash';
-  let phaseTitle = 'Световая вспышка';
-  let phaseDescription =
-    'Мгновенное выделение энергии и рентгеновского излучения, ионизация воздуха и формирование плазменного шара.';
+  let phaseTitle = isEn ? 'Thermal Flash' : 'Световая вспышка';
+  let phaseDescription = isEn
+    ? 'Instantaneous X-ray and energy release ionizes the surrounding air into an incandescent plasma fireball.'
+    : 'Мгновенное выделение энергии и рентгеновского излучения, ионизация воздуха и формирование плазменного шара.';
 
   if (t < Math.max(1.5, effects.thermalPeakTimeSec * 0.9)) {
     phaseId = 'flash';
     phaseTitle =
       surfaceContactFactor > 0.5
-        ? 'Наземная вспышка и испарение грунта'
-        : 'Воздушная вспышка и тепловой импульс';
+        ? isEn
+          ? 'Surface Flash & Crater Vaporization'
+          : 'Наземная вспышка и испарение грунта'
+        : isEn
+          ? 'Airburst Flash & Thermal Pulse'
+          : 'Воздушная вспышка и тепловой импульс';
     phaseDescription =
       surfaceContactFactor > 0.5
-        ? 'Ослепительная вспышка на поверхности мгновенно испаряет породу и формирует кратер.'
-        : `Вспышка на высоте ${effects.effectiveHobM.toLocaleString('ru-RU')} м; свет и тепло достигают земли раньше ударной волны.`;
+        ? isEn
+          ? 'Blinding ground-level flash instantaneously vaporizes rock and soil, excavating a crater.'
+          : 'Ослепительная вспышка на поверхности мгновенно испаряет породу и формирует кратер.'
+        : isEn
+          ? `Detonation at ${effects.effectiveHobM.toLocaleString(numLocale)} m; light and heat strike the ground ahead of the blast wave.`
+          : `Вспышка на высоте ${effects.effectiveHobM.toLocaleString(numLocale)} м; свет и тепло достигают земли раньше ударной волны.`;
   } else if (t < Math.max(12, effects.fireballDurationSec * 1.15)) {
     phaseId = 'fireball';
     phaseTitle =
       surfaceContactFactor > 0.5
-        ? 'Полусфера огненного шара и выброс грунта'
-        : 'Сферический огненный шар в воздухе';
+        ? isEn
+          ? 'Hemispherical Fireball & Ejecta'
+          : 'Полусфера огненного шара и выброс грунта'
+        : isEn
+          ? 'Spherical Airburst Fireball'
+          : 'Сферический огненный шар в воздухе';
     phaseDescription =
       surfaceContactFactor > 0.5
-        ? `Огненный шар (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} км) вгрызается в землю и поднимает массивную пылевую колонну.`
-        : `Огненный шар (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} км) парит над поверхностью; сферическая волна отражается от земли (эффект Маха).`;
+        ? isEn
+          ? `Fireball (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} km) engulfs ground zero and lofts a massive debris column.`
+          : `Огненный шар (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} км) вгрызается в землю и поднимает массивную пылевую колонну.`
+        : isEn
+          ? `Fireball (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} km) hovers aloft as the spherical shock reflects off the ground (Mach stem).`
+          : `Огненный шар (Ø ~${(effects.fireballRadiusKm * 2).toFixed(1)} км) парит над поверхностью; сферическая волна отражается от земли (эффект Маха).`;
   } else if (shockwaveRadiusKm < effects.lightBlastRadiusKm * 1.15) {
     phaseId = 'shockwave';
-    phaseTitle = 'Распространение ударной волны';
+    phaseTitle = isEn ? 'Shockwave Propagation' : 'Распространение ударной волны';
     phaseDescription =
       groundMachRingRadiusKm > 0
-        ? `Фронт ударной волны по поверхности проходит отметку ${groundMachRingRadiusKm.toFixed(1)} км от эпицентра.`
-        : `Сферическая ударная волна спускается с высоты ${effects.effectiveHobM.toLocaleString('ru-RU')} м к поверхности.`;
+        ? isEn
+          ? `Surface blast front sweeps past ${groundMachRingRadiusKm.toFixed(1)} km from ground zero.`
+          : `Фронт ударной волны по поверхности проходит отметку ${groundMachRingRadiusKm.toFixed(1)} км от эпицентра.`
+        : isEn
+          ? `Spherical blast wave descends from ${effects.effectiveHobM.toLocaleString(numLocale)} m toward the surface.`
+          : `Сферическая ударная волна спускается с высоты ${effects.effectiveHobM.toLocaleString(numLocale)} м к поверхности.`;
   } else if (cloudProgress < 0.94) {
     phaseId = 'cloud-rise';
     phaseTitle =
       surfaceContactFactor > 0.5
-        ? 'Подъём пылевой колонны и базисной волны'
-        : 'Подъём светлого облака в стратосферу';
-    phaseDescription = `Облако поднимается на высоту ${cloudTopKm.toFixed(1)} км, пробивая слои атмосферы и растекаясь в широкую шляпку.`;
+        ? isEn
+          ? 'Debris Column & Base Surge Ascent'
+          : 'Подъём пылевой колонны и базисной волны'
+        : isEn
+          ? 'Buoyant Cloud Ascent into Stratosphere'
+          : 'Подъём светлого облака в стратосферу';
+    phaseDescription = isEn
+      ? `Mushroom cloud climbs through ${cloudTopKm.toFixed(1)} km, piercing atmospheric layers and spreading laterally.`
+      : `Облако поднимается на высоту ${cloudTopKm.toFixed(1)} км, пробивая слои атмосферы и растекаясь в широкую шляпку.`;
   } else if (t < 1800) {
     phaseId = 'stabilized';
-    phaseTitle = 'Стабилизация облака';
-    phaseDescription = `Облако достигло предельной высоты ~${effects.cloud.topKm.toFixed(1)} км и диаметра шляпки ~${(effects.cloud.capRadiusKm * 2).toFixed(0)} км.`;
+    phaseTitle = isEn ? 'Cloud Stabilization' : 'Стабилизация облака';
+    phaseDescription = isEn
+      ? `Cloud reaches peak altitude of ~${effects.cloud.topKm.toFixed(1)} km with a cap diameter of ~${(effects.cloud.capRadiusKm * 2).toFixed(0)} km.`
+      : `Облако достигло предельной высоты ~${effects.cloud.topKm.toFixed(1)} км и диаметра шляпки ~${(effects.cloud.capRadiusKm * 2).toFixed(0)} км.`;
   } else {
     phaseId = 'fallout';
     phaseTitle =
       effects.falloutFactor > 0.08
-        ? 'Снос радиоактивных осадков'
-        : 'Рассеивание облака в стратосфере';
+        ? isEn
+          ? 'Downwind Radioactive Fallout'
+          : 'Снос радиоактивных осадков'
+        : isEn
+          ? 'Stratospheric Cloud Dispersion'
+          : 'Рассеивание облака в стратосфере';
     phaseDescription =
       effects.falloutFactor > 0.08
-        ? `Ветер (${params.windSpeedKmh} км/ч) разносит радиоактивные частицы грунта, формируя протяжённый след заражения.`
-        : 'При высотном воздушном подрыве огненный шар не коснулся земли — локальный радиоактивный след минимален, частицы рассеиваются в верхних слоях атмосферы.';
+        ? isEn
+          ? `Prevailing wind (${params.windSpeedKmh} km/h) carries irradiated soil particles downwind in an elongated fallout plume.`
+          : `Ветер (${params.windSpeedKmh} км/ч) разносит радиоактивные частицы грунта, формируя протяжённый след заражения.`
+        : isEn
+          ? 'High airburst cleared the ground—local fallout is minimal as fine particles disperse globally in the upper atmosphere.'
+          : 'При высотном воздушном подрыве огненный шар не коснулся земли — локальный радиоактивный след минимален, частицы рассеиваются в верхних слоях атмосферы.';
   }
 
   return {
@@ -620,8 +677,10 @@ export function inspectPoint(
   effects: BlastEffects,
   params: SimulationParams,
   point: LngLat,
-  currentTimeSec: number
+  currentTimeSec: number,
+  lang: Language = 'en'
 ): PointInspection {
+  const isEn = lang === 'en';
   const distanceKm = haversineDistanceKm(params.epicenter, point);
   const bearingDeg = initialBearingDeg(params.epicenter, point);
   const shockArrivalSec = computeShockArrivalSec(distanceKm, effects);
@@ -659,38 +718,60 @@ export function inspectPoint(
   const atten = Math.exp(-(safeDist - effects.thermalRadiusKm) / 65);
   const thermalFluenceCalCm2 = Math.min(9999, 8.0 * geomRatio * clamp(atten, 0.01, 6));
 
-  let blastEffectLabel = 'Ощутимый грохот / слабая воздушная волна';
+  let blastEffectLabel = isEn
+    ? 'Audible thunderclap / weak acoustic pressure wave'
+    : 'Ощутимый грохот / слабая воздушная волна';
   let severityLevel: PointInspection['severityLevel'] = 'distant';
   if (distanceKm <= effects.fireballRadiusKm) {
-    blastEffectLabel = 'Внутри огненного шара — полное испарение';
+    blastEffectLabel = isEn
+      ? 'Inside fireball — complete vaporization'
+      : 'Внутри огненного шара — полное испарение';
     severityLevel = 'extreme';
   } else if (overpressurePsi >= 20) {
-    blastEffectLabel = 'Полное разрушение капитальных зданий';
+    blastEffectLabel = isEn
+      ? 'Total destruction of reinforced structures'
+      : 'Полное разрушение капитальных зданий';
     severityLevel = 'extreme';
   } else if (overpressurePsi >= 5) {
-    blastEffectLabel = 'Обрушение жилой застройки, тяжёлые завалы';
+    blastEffectLabel = isEn
+      ? 'Collapse of residential buildings, heavy debris'
+      : 'Обрушение жилой застройки, тяжёлые завалы';
     severityLevel = 'severe';
   } else if (overpressurePsi >= 1) {
-    blastEffectLabel = 'Выбивание оконных стёкол, повреждение крыш';
+    blastEffectLabel = isEn
+      ? 'Shattered windows, light structural & roof damage'
+      : 'Выбивание оконных стёкол, повреждение крыш';
     severityLevel = 'moderate';
   } else if (
     effects.distantWindowBreakKm !== null &&
     distanceKm <= effects.distantWindowBreakKm
   ) {
-    blastEffectLabel = 'Возможны выбитые стёкла (атмосферная фокусировка волны)';
+    blastEffectLabel = isEn
+      ? 'Potential window breakage (atmospheric wave ducting)'
+      : 'Возможны выбитые стёкла (атмосферная фокусировка волны)';
     severityLevel = 'light';
   }
 
-  let thermalEffectLabel = 'Ослепительная вспышка, без термических ожогов';
+  let thermalEffectLabel = isEn
+    ? 'Bright flash visible, no thermal skin burns'
+    : 'Ослепительная вспышка, без термических ожогов';
   if (thermalFluenceCalCm2 >= 25) {
-    thermalEffectLabel = 'Мгновенное воспламенение материалов, смертельные ожоги';
+    thermalEffectLabel = isEn
+      ? 'Instantaneous ignition of materials, lethal burns'
+      : 'Мгновенное воспламенение материалов, смертельные ожоги';
   } else if (thermalFluenceCalCm2 >= 8) {
-    thermalEffectLabel = 'Ожоги 3-й степени, массовые пожары';
+    thermalEffectLabel = isEn
+      ? '3rd-degree burns to exposed skin, widespread fires'
+      : 'Ожоги 3-й степени, массовые пожары';
     if (severityLevel === 'distant' || severityLevel === 'light') severityLevel = 'moderate';
   } else if (thermalFluenceCalCm2 >= 4) {
-    thermalEffectLabel = 'Ожоги 2-й степени на открытых участках кожи';
+    thermalEffectLabel = isEn
+      ? '2nd-degree blistering burns on exposed skin'
+      : 'Ожоги 2-й степени на открытых участках кожи';
   } else if (thermalFluenceCalCm2 >= 2) {
-    thermalEffectLabel = 'Ожоги 1-й степени (как сильный солнечный ожог)';
+    thermalEffectLabel = isEn
+      ? '1st-degree burns (comparable to severe sunburn)'
+      : 'Ожоги 1-й степени (как сильный солнечный ожог)';
   }
 
   // Angular size seen on horizon from observer point
@@ -839,40 +920,49 @@ export function createFalloutPlumeRing(
 }
 
 // ============================================================================
-// Formatting Helpers (Russian locale)
+// Formatting Helpers (English primary, Russian supported)
 // ============================================================================
 
-export function formatYield(yieldKt: number): string {
+export function formatYield(yieldKt: number, lang: Language = 'en'): string {
+  const isEn = lang === 'en';
   if (yieldKt >= 1000) {
     const mt = yieldKt / 1000;
-    return `${mt >= 10 ? mt.toFixed(0) : mt.toFixed(1).replace('.0', '')} Мт`;
+    return `${mt >= 10 ? mt.toFixed(0) : mt.toFixed(1).replace('.0', '')} ${isEn ? 'Mt' : 'Мт'}`;
   }
-  return `${yieldKt >= 10 ? yieldKt.toFixed(0) : yieldKt.toFixed(1).replace('.0', '')} кт`;
+  return `${yieldKt >= 10 ? yieldKt.toFixed(0) : yieldKt.toFixed(1).replace('.0', '')} ${isEn ? 'kt' : 'кт'}`;
 }
 
-export function formatDistanceKm(km: number): string {
-  if (km < 1) return `${Math.round(km * 1000)} м`;
-  if (km < 10) return `${km.toFixed(2)} км`;
-  if (km < 100) return `${km.toFixed(1)} км`;
-  return `${Math.round(km).toLocaleString('ru-RU')} км`;
+export function formatDistanceKm(km: number, lang: Language = 'en'): string {
+  const isEn = lang === 'en';
+  const locale = isEn ? 'en-US' : 'ru-RU';
+  if (km < 1) return `${Math.round(km * 1000)} ${isEn ? 'm' : 'м'}`;
+  if (km < 10) return `${km.toFixed(2)} ${isEn ? 'km' : 'км'}`;
+  if (km < 100) return `${km.toFixed(1)} ${isEn ? 'km' : 'км'}`;
+  return `${Math.round(km).toLocaleString(locale)} ${isEn ? 'km' : 'км'}`;
 }
 
-export function formatAreaKm2(areaKm2: number): string {
-  if (areaKm2 < 1) return `${areaKm2.toFixed(2)} км²`;
-  if (areaKm2 < 100) return `${areaKm2.toFixed(1)} км²`;
-  return `${Math.round(areaKm2).toLocaleString('ru-RU')} км²`;
+export function formatAreaKm2(areaKm2: number, lang: Language = 'en'): string {
+  const isEn = lang === 'en';
+  const locale = isEn ? 'en-US' : 'ru-RU';
+  const unit = isEn ? 'km²' : 'км²';
+  if (areaKm2 < 1) return `${areaKm2.toFixed(2)} ${unit}`;
+  if (areaKm2 < 100) return `${areaKm2.toFixed(1)} ${unit}`;
+  return `${Math.round(areaKm2).toLocaleString(locale)} ${unit}`;
 }
 
-export function formatTimeSec(sec: number): string {
-  if (sec <= 0) return '0.00 с';
-  if (sec < 1) return `${sec.toFixed(2)} с`;
-  if (sec < 60) return `${sec.toFixed(1)} с`;
+export function formatTimeSec(sec: number, lang: Language = 'en'): string {
+  const isEn = lang === 'en';
+  if (sec <= 0) return isEn ? '0.00 s' : '0.00 с';
+  if (sec < 1) return `${sec.toFixed(2)} ${isEn ? 's' : 'с'}`;
+  if (sec < 60) return `${sec.toFixed(1)} ${isEn ? 's' : 'с'}`;
   if (sec < 3600) {
     const m = Math.floor(sec / 60);
     const s = Math.round(sec % 60);
+    if (isEn) return s > 0 ? `${m}m ${s}s` : `${m}m`;
     return s > 0 ? `${m} мин ${s} с` : `${m} мин`;
   }
   const h = Math.floor(sec / 3600);
   const m = Math.round((sec % 3600) / 60);
+  if (isEn) return m > 0 ? `${h}h ${m}m` : `${h}h`;
   return m > 0 ? `${h} ч ${m} мин` : `${h} ч`;
 }

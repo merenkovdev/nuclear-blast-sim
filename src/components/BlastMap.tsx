@@ -25,6 +25,7 @@ import {
   formatDistanceKm,
 } from '../physics/nuclearModel';
 import { ExplosionThreeLayer } from '../map/ExplosionThreeLayer';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface BlastMapProps {
   params: SimulationParams;
@@ -380,6 +381,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
   onObserverChange,
   onEnableBuildings3d,
 }) => {
+  const { lang, t } = useLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const threeLayerRef = useRef<ExplosionThreeLayer | null>(null);
@@ -416,6 +418,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       maxPitch: 64,
       minZoom: 1.5,
       maxZoom: 17,
+      attributionControl: false,
       canvasContextAttributes: { antialias: true },
       style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
       transformRequest: (url) => {
@@ -434,7 +437,11 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       'bottom-right'
     );
     map.addControl(
-      new maplibregl.ScaleControl({ maxWidth: 130, unit: 'metric' }),
+      new maplibregl.AttributionControl({ compact: true }),
+      'bottom-right'
+    );
+    map.addControl(
+      new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }),
       'bottom-left'
     );
 
@@ -675,7 +682,13 @@ export const BlastMap: React.FC<BlastMapProps> = ({
 
     mapRef.current = map;
 
+    const resizeObs = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObs.observe(containerRef.current);
+
     return () => {
+      resizeObs.disconnect();
       isMapReadyRef.current = false;
       epicenterMarkerRef.current?.remove();
       observerMarkerRef.current?.remove();
@@ -757,7 +770,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     // Sync Observer marker
     if (observerPoint) {
       const distBadge =
-        observerDistanceKm !== null ? formatDistanceKm(observerDistanceKm) : '';
+        observerDistanceKm !== null ? formatDistanceKm(observerDistanceKm, lang) : '';
       if (!observerMarkerRef.current) {
         const obsEl = document.createElement('div');
         obsEl.innerHTML = `
@@ -791,7 +804,7 @@ export const BlastMap: React.FC<BlastMapProps> = ({
       compareEffects,
       isPlaying,
     });
-  }, [params, effects, snapshot, layers, isPlaying, compareEffects, observerPoint, observerDistanceKm, mapLoaded]);
+  }, [params, effects, snapshot, layers, isPlaying, compareEffects, observerPoint, observerDistanceKm, mapLoaded, lang]);
 
   // Fly camera when preset or location changes explicitly
   useEffect(() => {
@@ -872,12 +885,6 @@ export const BlastMap: React.FC<BlastMapProps> = ({
     });
   };
 
-  // Subtle blinding flash overlay during initial detonation milliseconds (not at T=0)
-  const flashOverlayAlpha =
-    snapshot.timeSec > 0 && snapshot.timeSec < 2.5
-      ? Math.min(0.68, snapshot.flashIntensity * 0.68)
-      : 0;
-
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#06080f]">
       <div
@@ -887,96 +894,96 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         }`}
       />
 
-      {/* Initial detonation flash overlay */}
-      {flashOverlayAlpha > 0.01 && (
-        <div
-          className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-100"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 50%, rgba(255,253,235,0.95) 0%, rgba(254,240,138,0.5) 45%, rgba(251,146,60,0.12) 100%)',
-            opacity: flashOverlayAlpha,
-          }}
-        />
-      )}
-
-      {/* Top-center floating interaction & camera toolbar */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#0b101b]/90 border border-slate-700/50 backdrop-blur-sm shadow-2xl">
+      {/* Top-center floating interaction & camera toolbar (container-aware so sidebars never squish it) */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#0b101b]/92 border border-slate-700/50 backdrop-blur-sm shadow-2xl max-w-[calc(100%-20px)] overflow-x-auto whitespace-nowrap no-scrollbar">
         <button
           onClick={() => onChangeInteractionMode('inspect')}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium shrink-0 transition-colors cursor-pointer ${
             interactionMode === 'inspect'
               ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
               : 'text-slate-300 hover:bg-slate-800/80 border border-transparent'
           }`}
-          title="Клик по карте ставит точку наблюдателя для расчёта последствий"
+          title={t(
+            'Click the map to place an observer point and inspect effects',
+            'Клик по карте ставит точку наблюдателя для расчёта последствий'
+          )}
         >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Инспектор</span>
+          <Eye className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden @[480px]:inline">{t('Inspector', 'Инспектор')}</span>
         </button>
 
         <button
           onClick={() => onChangeInteractionMode('move-epicenter')}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium shrink-0 transition-colors cursor-pointer ${
             interactionMode === 'move-epicenter'
               ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
               : 'text-slate-300 hover:bg-slate-800/80 border border-transparent'
           }`}
-          title="Клик по карте переносит эпицентр взрыва"
+          title={t(
+            'Click the map to relocate ground zero',
+            'Клик по карте переносит эпицентр взрыва'
+          )}
         >
-          <Crosshair className="w-3.5 h-3.5" />
-          <span>Эпицентр</span>
+          <Crosshair className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden @[480px]:inline">{t('Ground Zero', 'Эпицентр')}</span>
         </button>
 
-        <div className="w-px h-4 bg-slate-700/60 mx-0.5" />
+        <div className="w-px h-4 bg-slate-700/60 mx-0.5 shrink-0" />
 
         <button
           onClick={handleToggle3D}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium shrink-0 transition-colors cursor-pointer ${
             is3DView
               ? 'bg-slate-700/70 text-slate-100'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
           }`}
-          title="Переключить 3D-перспективу и вид сверху"
+          title={t('Toggle 3D perspective vs top-down 2D', 'Переключить 3D-перспективу и вид сверху')}
         >
-          <Compass className="w-3.5 h-3.5" />
+          <Compass className="w-3.5 h-3.5 shrink-0" />
           <span>{is3DView ? '3D' : '2D'}</span>
         </button>
 
         <button
           onClick={handleLowHorizonView}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-amber-300 hover:bg-slate-800/70 transition-colors cursor-pointer"
-          title="Низкий угол камеры — оценить высоту грибовидного облака"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium shrink-0 text-slate-300 hover:text-amber-300 hover:bg-slate-800/70 transition-colors cursor-pointer"
+          title={t(
+            'Low horizon angle — view mushroom cloud altitude',
+            'Низкий угол камеры — оценить высоту грибовидного облака'
+          )}
         >
-          <Mountain className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">Высота</span>
+          <Mountain className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden @[700px]:inline">{t('Altitude', 'Высота')}</span>
         </button>
 
         <button
           onClick={handleCity3DView}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-sky-300 hover:bg-slate-800/70 transition-colors cursor-pointer"
-          title="Приблизить камеру на уровень кварталов и зданий"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium shrink-0 text-slate-300 hover:text-sky-300 hover:bg-slate-800/70 transition-colors cursor-pointer"
+          title={t(
+            'Zoom down to 3D city blocks and buildings',
+            'Приблизить камеру на уровень кварталов и зданий'
+          )}
         >
-          <Building2 className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">Кварталы</span>
+          <Building2 className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden @[700px]:inline">{t('City 3D', 'Кварталы')}</span>
         </button>
 
         <button
           onClick={handleFocusEpicenter}
-          className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
-          title="Центрировать на эпицентре"
+          className="p-1.5 rounded-lg shrink-0 text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
+          title={t('Recenter on ground zero', 'Центрировать на эпицентре')}
         >
           <RotateCcw className="w-3.5 h-3.5" />
         </button>
 
-        <div className="w-px h-4 bg-slate-700/60 mx-0.5" />
+        <div className="w-px h-4 bg-slate-700/60 mx-0.5 shrink-0" />
 
         {/* Basemap switch */}
-        <div className="flex items-center gap-0.5 bg-slate-900/70 rounded-lg p-0.5">
+        <div className="flex items-center gap-0.5 bg-slate-900/70 rounded-lg p-0.5 shrink-0">
           {(
             [
-              ['dark', 'Тёмная'],
-              ['satellite', 'Спутник'],
-              ['topo', 'Карта'],
+              ['dark', t('Dark', 'Тёмная')],
+              ['satellite', t('Satellite', 'Спутник')],
+              ['topo', t('Map', 'Карта')],
             ] as Array<[BasemapStyle, string]>
           ).map(([id, label]) => (
             <button
@@ -994,15 +1001,15 @@ export const BlastMap: React.FC<BlastMapProps> = ({
         </div>
       </div>
 
-      {/* Floating Legend Pill (bottom-left above MapLibre scale) */}
-      <div className="pointer-events-none absolute bottom-24 left-3 z-10 hidden md:flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-[#0b101b]/75 border border-slate-800/70 backdrop-blur-md text-[11px]">
+      {/* Floating Legend Pill (sits cleanly above MapLibre ScaleControl, zero overlap with docked TimelineBar) */}
+      <div className="pointer-events-none absolute bottom-10 left-2.5 z-10 hidden @[460px]:flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-[#0b101b]/82 border border-slate-800/70 backdrop-blur-md text-[11px] max-w-[min(300px,calc(100%-80px))]">
         <div className="flex items-center gap-1.5 text-slate-400 font-medium uppercase tracking-wider text-[10px]">
-          <Layers className="w-3 h-3 text-amber-400" />
-          <span>Слои карты</span>
+          <Layers className="w-3 h-3 text-amber-400 shrink-0" />
+          <span>{t('Map Layers', 'Слои карты')}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-w-[300px]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="flex items-center gap-1.5 text-slate-300">
-            <span className="w-2 h-2 rounded-full bg-[#fef08a]" /> Шар
+            <span className="w-2 h-2 rounded-full bg-[#fef08a]" /> {t('Fireball', 'Шар')}
           </span>
           <span className="flex items-center gap-1.5 text-slate-300">
             <span className="w-2 h-2 rounded-full bg-[#ef4444]" /> 20 psi
@@ -1011,26 +1018,30 @@ export const BlastMap: React.FC<BlastMapProps> = ({
             <span className="w-2 h-2 rounded-full bg-[#f97316]" /> 5 psi
           </span>
           <span className="flex items-center gap-1.5 text-slate-300">
-            <span className="w-2 h-2 rounded-full bg-[#f59e0b]" /> Тепло
+            <span className="w-2 h-2 rounded-full bg-[#f59e0b]" /> {t('Thermal', 'Тепло')}
           </span>
           <span className="flex items-center gap-1.5 text-slate-300">
             <span className="w-2 h-2 rounded-full bg-[#38bdf8]" /> 1 psi
           </span>
           {effects.falloutZones.length > 0 && (
             <span className="flex items-center gap-1.5 text-purple-300">
-              <span className="w-2 h-2 rounded-full bg-[#c084fc]" /> Осадки
+              <span className="w-2 h-2 rounded-full bg-[#c084fc]" /> {t('Fallout', 'Осадки')}
             </span>
           )}
         </div>
         {compareLabel && (
-          <div className="flex items-center gap-1.5 text-sky-300 pt-1 border-t border-slate-800/80">
-            <span className="w-3 border-t-2 border-dashed border-sky-400" />
-            <span>Сравнение: {compareLabel}</span>
+          <div className="flex items-center gap-1.5 text-sky-300 pt-1 border-t border-slate-800/80 truncate">
+            <span className="w-3 border-t-2 border-dashed border-sky-400 shrink-0" />
+            <span className="truncate">
+              {t('Compare:', 'Сравнение:')} {compareLabel}
+            </span>
           </div>
         )}
-        <div className="flex items-center gap-1 text-[10px] text-slate-500 pt-0.5">
-          <MapPin className="w-2.5 h-2.5" />
-          <span>ПКМ + перетаскивание — вращение 3D-камеры</span>
+        <div className="hidden @[680px]:flex items-center gap-1 text-[10px] text-slate-500 pt-0.5">
+          <MapPin className="w-2.5 h-2.5 shrink-0" />
+          <span>
+            {t('Right-drag to orbit 3D camera', 'ПКМ + перетаскивание — вращение 3D-камеры')}
+          </span>
         </div>
       </div>
     </div>

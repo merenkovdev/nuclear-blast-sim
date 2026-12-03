@@ -4,12 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/syncCesiumAssets.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/syncCesiumAssets.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "verify": "node scripts/verifyScale.mjs"
   },
   "dependencies": {
+    "cesium": "^1.129.0",
     "lucide-react": "^0.511.0",
     "maplibre-gl": "^5.5.0",
     "react": "^19.1.0",

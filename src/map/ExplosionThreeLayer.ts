@@ -893,20 +893,31 @@ export class ExplosionThreeLayer implements CustomLayerInterface {
       this.fireballMat.uniforms.uClipBelowGround.value = isSurfaceStyle ? 1.0 : 0.0;
     }
 
+    const initialBurstFlash =
+      snapshot.timeSec > 0 && snapshot.timeSec < 1.2
+        ? Math.exp(-snapshot.timeSec / 0.28)
+        : 0;
     const groundGlowIntensity =
       snapshot.timeSec > 0
         ? Math.min(
-            0.85,
-            snapshot.flashIntensity * 0.72 +
-              snapshot.fireballGlow * 0.55 +
-              snapshot.cloudUnderglow * 0.22
+            0.95,
+            initialBurstFlash * 0.85 +
+              snapshot.flashIntensity * 0.45 +
+              snapshot.fireballGlow * 0.52 +
+              snapshot.cloudUnderglow * 0.2
           )
         : 0;
     this.groundLightMesh.visible = layers.cloud3d && groundGlowIntensity > 0.02;
     if (this.groundLightMesh.visible) {
       const fbM = Math.max(200, snapshot.fireballRadiusKm * 1000);
-      // Airburst shines a broader, softer diffused halo down from altitude; surface burst is tightly focused
-      const lightRadiusM = Math.max(fbM * (3.2 + (1 - s) * 1.4), hobM * 2.4);
+      // Airburst shines a broader, softer diffused halo down from altitude; localized to epicenter (never full-screen)
+      const flashSpread = 1 + initialBurstFlash * 1.6;
+      const lightRadiusM =
+        Math.max(
+          effects.thermalRadiusKm * 1000 * 0.45 * initialBurstFlash,
+          fbM * (3.2 + (1 - s) * 1.4),
+          hobM * 2.4
+        ) * flashSpread;
       this.groundLightMesh.scale.set(lightRadiusM, lightRadiusM, 1);
       this.groundLightMat.uniforms.uIntensity.value = groundGlowIntensity;
       this.groundLightMat.uniforms.uSoftness.value = 1 - s * 0.65;
